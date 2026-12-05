@@ -1,4 +1,13 @@
-@props(['url' => null, 'alt' => '', 'class' => 'w-16 h-24 sm:w-20 sm:h-[7.5rem]', 'href' => null])
+@props(['url' => null, 'alt' => '', 'size' => 'md', 'href' => null])
+
+@php
+    // All 2:3. sm is the dense dashboard rows, md the list cards, lg the detail header.
+    $class = [
+        'sm' => 'w-12 h-18',
+        'md' => 'w-16 h-24 sm:w-20 sm:h-[7.5rem]',
+        'lg' => 'w-20 h-[7.5rem] sm:w-32 sm:h-48',
+    ][$size] ?? 'w-16 h-24 sm:w-20 sm:h-[7.5rem]';
+@endphp
 
 @if ($href)
     <a href="{{ $href }}" class="shrink-0" tabindex="-1" aria-hidden="true">

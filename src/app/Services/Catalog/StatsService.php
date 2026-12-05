@@ -3,6 +3,7 @@
 namespace App\Services\Catalog;
 
 use App\Models\User;
+use App\Models\UserMovie;
 use App\Models\UserShow;
 use App\Support\TrackingStatus;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -31,9 +32,9 @@ class StatsService
         // it's just intent. Only the genres column is selected; overviews and
         // posters stay put.
         $userShows = $user->shows()->with('show:id,genres')->get();
-        $showGenres = $userShows->flatMap(fn ($userShow) => $userShow->show->genres);
+        $showGenres = $userShows->flatMap(fn (UserShow $userShow) => $userShow->show->genres);
         $movieGenres = $user->movies()->whereHas('watches')->with('movie:id,genres')->get()
-            ->flatMap(fn ($userMovie) => $userMovie->movie->genres);
+            ->flatMap(fn (UserMovie $userMovie) => $userMovie->movie->genres);
 
         return [
             'episodesWatchedTotal' => $episodeCounts['total'],
@@ -63,7 +64,7 @@ class StatsService
      */
     private function showStatusCounts(Collection $userShows): Collection
     {
-        $counts = $userShows->countBy(fn ($userShow) => $userShow->status->value);
+        $counts = $userShows->countBy(fn (UserShow $userShow) => $userShow->status->value);
 
         return collect(TrackingStatus::cases())
             ->mapWithKeys(fn (TrackingStatus $status) => [$status->label() => (int) ($counts[$status->value] ?? 0)])

@@ -8,9 +8,14 @@
 @tailwind utilities;
 
 @layer components {
-    .app-panel {
-        @apply rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800;
-        box-shadow: 0 2px 4px rgb(50 32 20 / 0.04);
+    /* The pill shape shared by count, countdown and media-type badges; callers add the tone. */
+    .badge {
+        @apply inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium leading-none tabular-nums;
+    }
+
+    /* The meta line under a card's .media-title. */
+    .media-meta {
+        @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-gray-600 dark:text-gray-400;
     }
 
     .page-title, .section-label {
@@ -23,7 +28,7 @@
     }
 
     .form-control {
-        @apply rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100;
+        @apply rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100;
     }
 
     .page-title {
@@ -54,7 +59,7 @@
     }
 
     .media-title {
-        @apply line-clamp-2 text-lg font-semibold tracking-tight leading-snug text-gray-900 hover:text-indigo-700 hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:text-gray-100 dark:hover:text-indigo-300;
+        @apply line-clamp-2 text-lg font-semibold tracking-tight leading-snug text-gray-900 hover:text-brand-700 hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-gray-100 dark:hover:text-brand-300;
     }
 }
 

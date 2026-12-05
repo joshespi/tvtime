@@ -1,6 +1,6 @@
-<x-catalog-detail type="movie" :details="$details">
+<x-catalog-detail :details="$details">
     @if (! $userMovie)
-        <x-track-button type="movie" :tmdb-id="$tmdbId" variant="primary" />
+        <x-track-button :type="$details->type" :tmdb-id="$details->tmdbId" variant="primary" />
     @else
         <div class="flex flex-wrap items-center gap-3">
             <x-tracked-label>{{ $userMovie->stateLabel() }}</x-tracked-label>

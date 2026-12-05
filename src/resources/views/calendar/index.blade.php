@@ -1,5 +1,5 @@
 <x-app-layout title="Calendar">
-    <x-card padding="p-3 sm:px-5" class="flex items-center justify-between gap-2">
+    <x-card padding="compact" class="flex items-center justify-between gap-2">
         <x-action-button :href="route('calendar.index', ['month' => $prevMonth])">
             &larr; <span class="sr-only sm:not-sr-only sm:ms-1">Prev</span>
         </x-action-button>
@@ -17,8 +17,8 @@
     </x-card>
 
     <div class="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400 px-1">
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm {{ \App\Support\MediaTypeStyle::classes('show') }}"></span> Episode airing</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm {{ \App\Support\MediaTypeStyle::classes('movie') }}"></span> Movie release</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm {{ \App\Support\MediaType::Show->classes() }}"></span> Episode airing</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm {{ \App\Support\MediaType::Movie->classes() }}"></span> Movie release</span>
     </div>
 
     {{-- Phones: a month grid of 11px labels is unreadable at 375px, so
@@ -27,7 +27,7 @@
     <div class="sm:hidden space-y-3">
         @forelse ($agendaDays as $day)
             <x-card class="flex items-start gap-4">
-                <div class="w-12 shrink-0 text-center {{ $day['isToday'] ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-700 dark:text-gray-300' }}">
+                <div class="w-12 shrink-0 text-center {{ $day['isToday'] ? 'text-brand-600 dark:text-brand-400' : 'text-gray-700 dark:text-gray-300' }}">
                     <p class="eyebrow">{{ $day['date']->format('D') }}</p>
                     <p class="text-xl font-semibold leading-tight">{{ $day['date']->day }}</p>
                 </div>
@@ -42,7 +42,7 @@
         @endforelse
     </div>
 
-    <x-card padding="" class="hidden sm:block overflow-hidden">
+    <x-card padding="none" class="hidden sm:block overflow-hidden">
         <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50 text-center eyebrow font-semibold text-gray-600 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300">
             @foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $label)
                 <div class="py-3">{{ $label }}</div>
@@ -52,8 +52,13 @@
         <div class="grid grid-cols-7 gap-px bg-gray-200 dark:bg-gray-700">
             @foreach ($weeks as $week)
                 @foreach ($week as $day)
-                    <div class="min-w-0 min-h-28 p-2 {{ $day['isToday'] ? 'bg-indigo-50 dark:bg-indigo-950' : ($day['inMonth'] ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-900') }}">
-                        <p class="text-xs font-medium mb-1 {{ $day['isToday'] ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-600 text-white' : ($day['inMonth'] ? 'text-gray-700 dark:text-gray-300' : 'text-gray-300 dark:text-gray-600') }}">
+                    @php
+                        $cellBg = $day['isToday']
+                            ? 'bg-brand-50 dark:bg-brand-950'
+                            : ($day['inMonth'] ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-900');
+                    @endphp
+                    <div class="min-w-0 min-h-28 p-2 {{ $cellBg }}">
+                        <p class="text-xs font-medium mb-1 {{ $day['isToday'] ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-600 text-white' : ($day['inMonth'] ? 'text-gray-700 dark:text-gray-300' : 'text-gray-300 dark:text-gray-600') }}">
                             {{ $day['date']->day }}
                         </p>
                         <div class="space-y-1">

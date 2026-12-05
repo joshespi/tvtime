@@ -13,12 +13,13 @@ namespace App\Support;
  */
 class ButtonStyle
 {
-    private const BASE = 'inline-flex items-center justify-center font-semibold rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800 disabled:opacity-50 disabled:cursor-not-allowed';
+    private const BASE = 'inline-flex items-center justify-center font-semibold rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800 disabled:opacity-50 disabled:cursor-not-allowed';
 
     private const VARIANTS = [
         'secondary' => 'border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600',
-        'primary' => 'bg-indigo-600 text-white hover:bg-indigo-500',
-        'success' => 'border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+        'primary' => 'bg-brand-600 text-white hover:bg-brand-500',
+        'success' => 'border border-success-300 dark:border-success-700 bg-success-50 dark:bg-success-500/10 text-success-700 dark:text-success-400',
+        'ghost' => 'font-medium text-gray-600 hover:text-gray-900 hover:underline dark:text-gray-400 dark:hover:text-gray-200',
         'danger' => 'bg-red-600 text-white hover:bg-red-500 focus-visible:ring-red-500',
         'dark' => 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-white',
     ];

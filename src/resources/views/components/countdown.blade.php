@@ -7,7 +7,7 @@
 @endphp
 
 @if ($days !== null && $days >= 0)
-    <span {{ $attributes->merge(['class' => 'shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold leading-none tabular-nums text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300']) }}>
+    <span {{ $attributes->merge(['class' => 'badge bg-success-50 px-2.5 py-1 font-semibold text-success-800 dark:bg-success-500/15 dark:text-success-300']) }}>
         @if ($days === 0)
             Today
         @elseif ($days === 1)

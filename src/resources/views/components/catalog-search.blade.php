@@ -1,10 +1,12 @@
 @props(['query' => '', 'results' => [], 'action'])
 
-<x-card padding="p-2 sm:p-3" x-data="catalogSearch({{ \Illuminate\Support\Js::from(route('search.suggest')) }})">
+<x-card padding="compact" x-data="catalogSearch({{ \Illuminate\Support\Js::from(route('search.suggest')) }})">
     <form method="GET" action="{{ $action }}" role="search" class="flex gap-2 sm:gap-3" x-ref="form" @submit="open = false">
         <div class="relative min-w-0 flex-1">
-            <span aria-hidden="true" class="pointer-events-none absolute start-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-[1.5px] border-current text-gray-500 after:absolute after:-bottom-0.5 after:-end-1 after:h-px after:w-1.5 after:rotate-45 after:bg-current dark:text-gray-400"></span>
-            <input type="text" id="catalog-search" name="q" value="{{ $query }}" x-ref="input" x-model="query"
+            <svg aria-hidden="true" class="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
+            </svg>
+            <x-text-input type="text" id="catalog-search" name="q" value="{{ $query }}" x-ref="input" x-model="query"
                    @input="onInput()"
                    @keydown.down.prevent="move(1)"
                    @keydown.up.prevent="move(-1)"
@@ -15,12 +17,12 @@
                    autocomplete="off"
                    aria-label="Search for a show or movie"
                    role="combobox" aria-autocomplete="list" aria-controls="catalog-suggestions"
-                   :aria-expanded="open.toString()"
-                   :aria-activedescendant="highlighted >= 0 ? 'catalog-suggestion-' + highlighted : null"
+                   x-bind:aria-expanded="open.toString()"
+                   x-bind:aria-activedescendant="highlighted >= 0 ? 'catalog-suggestion-' + highlighted : null"
                    placeholder="Search shows or movies"
-                   class="h-12 w-full scroll-mt-6 rounded-xl border-gray-200 bg-gray-50 ps-10 pe-3 text-base text-gray-900 placeholder:text-gray-500 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-400 sm:text-sm">
+                   class="h-12 w-full scroll-mt-6 rounded-xl border-gray-200 bg-gray-50 ps-10 pe-3 text-base placeholder:text-gray-500 dark:border-gray-700 dark:placeholder:text-gray-400 sm:text-sm" />
 
-            <ul id="catalog-suggestions" role="listbox" x-data="{ badges: {{ \Illuminate\Support\Js::from(\App\Support\MediaTypeStyle::badges()) }} }" x-cloak x-show="open" x-transition.opacity.duration.100ms
+            <ul id="catalog-suggestions" role="listbox" x-data="{ badges: {{ \Illuminate\Support\Js::from(\App\Support\MediaType::badges()) }} }" x-cloak x-show="open" x-transition.opacity.duration.100ms
                 class="absolute z-10 mt-2 max-h-80 w-full overflow-auto rounded-xl bg-white shadow-lg ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
                 <template x-for="(suggestion, index) in suggestions" :key="suggestion.type + suggestion.id">
                     <li role="option" :id="'catalog-suggestion-' + index" :aria-selected="(highlighted === index).toString()"

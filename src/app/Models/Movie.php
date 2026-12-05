@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Casts\JsonList;
 use App\Models\Concerns\HasTmdbPoster;
+use App\Models\Contracts\Title;
+use App\Support\MediaType;
 use Carbon\CarbonInterface;
 use Database\Factories\MovieFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Movie extends Model
+class Movie extends Model implements Title
 {
     /** @use HasFactory<MovieFactory> */
     use HasFactory, HasTmdbPoster;
@@ -38,10 +40,20 @@ class Movie extends Model
         return $query->whereBetween('release_date', [$from->copy()->startOfDay(), $to->copy()->endOfDay()]);
     }
 
+    public function mediaType(): MediaType
+    {
+        return MediaType::Movie;
+    }
+
     /** The catalog detail page — movies have no page of their own, unlike shows (see Show::detailUrl()). */
     public function detailUrl(): string
     {
-        return route('catalog.show', ['type' => 'movie', 'tmdbId' => $this->tmdb_id]);
+        return route('catalog.show', ['type' => MediaType::Movie, 'tmdbId' => $this->tmdb_id]);
+    }
+
+    public function releaseDate(): ?CarbonInterface
+    {
+        return $this->release_date;
     }
 
     public function userMovies(): HasMany

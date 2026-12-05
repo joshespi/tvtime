@@ -1,35 +1,23 @@
 @props(['userShow'])
 
 {{-- Shared by all three shelves on /shows (Tracking, Finished, Not Tracking). --}}
-<x-card class="flex items-start gap-4">
-    <x-show-poster :url="$userShow->show->posterUrl()" :alt="$userShow->show->title"
-                   :href="$userShow->show->detailUrl()" />
-    <div class="min-w-0 flex-1 flex flex-col gap-2">
-        <div class="min-w-0">
-            <a href="{{ $userShow->show->detailUrl() }}" class="media-title">{{ $userShow->show->title }}</a>
-            <p class="mt-1 text-xs tabular-nums text-gray-600 dark:text-gray-400">
-                {{ $userShow->status->label() }}
-                @if ($userShow->show->status)
-                    · {{ $userShow->show->status }}
-                @endif
-                @if ($userShow->show->vote_average)
-                    · &#9733; {{ number_format($userShow->show->vote_average, 1) }}
-                @endif
-                @if ($userShow->rating)
-                    · Your rating: {{ $userShow->rating }}/{{ \App\Support\Rating::MAX }}
-                @endif
-            </p>
-            <x-genre-list :genres="$userShow->show->genres" />
-            @if ($userShow->show->nextUpcomingEpisode)
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
-                    <span>Next: {{ $userShow->show->nextUpcomingEpisode->code() }}</span>
-                    <x-countdown :date="$userShow->show->nextUpcomingEpisode->air_date" />
-                </p>
-            @endif
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <x-tracking-status-select :user-show="$userShow" />
-            <x-remove-show-button :user-show="$userShow" />
-        </div>
-    </div>
-</x-card>
+<x-media-card :href="$userShow->show->detailUrl()" :poster-url="$userShow->show->posterUrl()"
+              :title="$userShow->show->title" :user-rating="$userShow->rating">
+    <x-slot:meta>
+        <span>{{ $userShow->status->label() }}</span>
+        <x-title-meta :status="$userShow->show->status" :rating="$userShow->show->vote_average" />
+    </x-slot:meta>
+
+    <x-genre-list :genres="$userShow->show->genres" />
+    @if ($userShow->show->nextUpcomingEpisode)
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
+            <span>Next: {{ $userShow->show->nextUpcomingEpisode->code() }}</span>
+            <x-countdown :date="$userShow->show->nextUpcomingEpisode->air_date" />
+        </p>
+    @endif
+
+    <x-slot:actions>
+        <x-tracking-status-select :user-show="$userShow" />
+        <x-remove-show-button :user-show="$userShow" />
+    </x-slot:actions>
+</x-media-card>

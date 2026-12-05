@@ -12,7 +12,9 @@
                     @isset($header)
                         {{ $header }}
                     @else
-                        <h1 class="masthead page-title">{{ $heading ?? $title }}</h1>
+                        {{-- headingSuffix adds markup (a badge, say) after the
+                             default heading without replacing the whole header. --}}
+                        <h1 class="masthead page-title">{{ $heading ?? $title }}@isset($headingSuffix) {{ $headingSuffix }}@endisset</h1>
                     @endisset
 
                     <div class="pt-5 pb-8 sm:pt-6 sm:pb-10 {{ $spacing }}">

@@ -43,10 +43,10 @@
         </header>
 
         <main>
-            <section class="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-2 lg:items-center lg:gap-14 lg:px-8 lg:py-20">
+            <section @class(['mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:items-center lg:gap-14 lg:px-8 lg:py-20', 'lg:grid-cols-2' => config('app.brand_assets')])>
                 <div>
                     <h1 class="font-display font-normal max-w-xl text-5xl leading-[1.02] tracking-tight sm:text-7xl">
-                        Keep track of what you're <em class="text-indigo-700 dark:text-indigo-300">actually watching.</em>
+                        Keep track of what you're <em class="text-brand-700 dark:text-brand-300">actually watching.</em>
                     </h1>
                     <p class="mt-6 max-w-lg text-lg leading-relaxed text-gray-600 dark:text-gray-300">{{ $description }} Free to use, with no ads or analytics.</p>
                     <div class="mt-7 flex flex-wrap items-center gap-3">
@@ -60,7 +60,9 @@
                         @endauth
                     </div>
                 </div>
-                <img src="{{ asset('brand/cinema.webp') }}" width="1200" height="800" alt="Rows of red velvet cinema seats" fetchpriority="high" class="aspect-[3/2] w-full rounded-lg object-cover lg:aspect-[5/4]">
+                @if (config('app.brand_assets'))
+                    <img src="{{ asset('brand/cinema.webp') }}" width="1200" height="800" alt="Rows of red velvet cinema seats" fetchpriority="high" class="aspect-[3/2] w-full rounded-lg object-cover lg:aspect-[5/4]">
+                @endif
             </section>
 
             <!-- Features -->
@@ -77,8 +79,8 @@
                 @endphp
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
                     @foreach ($features as $feature)
-                        <x-card padding="p-6" class="rounded-xl">
-                            <div class="h-10 w-10 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                        <x-card padding="spacious">
+                            <div class="h-10 w-10 rounded-lg bg-brand-50 dark:bg-brand-500/10 flex items-center justify-center text-brand-600 dark:text-brand-400">
                                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="{{ $feature['icon'] }}" />
                                 </svg>

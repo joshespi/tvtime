@@ -5,8 +5,8 @@
 <x-card-grid>
     @foreach ($entries as $entry)
         <x-show-episode-card :show="$entry['show']">
+            <x-slot:label>{{ $entry['episode']->label() }}</x-slot:label>
             <x-slot:meta>
-                <span class="basis-full">{{ $entry['episode']->label() }}</span>
                 <x-countdown :date="$entry['episode']->air_date" class="mt-1" />
             </x-slot:meta>
         </x-show-episode-card>

@@ -10,7 +10,7 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <x-card>
-            <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Shows</h3>
+            <x-section-heading as="h3" class="text-xl sm:text-2xl">Shows</x-section-heading>
             @if ($showStatusCounts->isNotEmpty())
                 <ul class="mt-2 space-y-1">
                     @foreach ($showStatusCounts as $status => $count)
@@ -26,7 +26,7 @@
         </x-card>
 
         <x-card>
-            <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Top Genres</h3>
+            <x-section-heading as="h3" class="text-xl sm:text-2xl">Top Genres</x-section-heading>
             @if ($topGenres->isNotEmpty())
                 <ul class="mt-2 space-y-1">
                     @foreach ($topGenres as $genre => $count)

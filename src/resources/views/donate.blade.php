@@ -1,5 +1,5 @@
 <x-app-layout title="Donate" heading="Support this Project" width="max-w-3xl" spacing="space-y-8">
-    <x-card padding="px-6 py-6">
+    <x-card padding="spacious">
         <p class="text-gray-600 dark:text-gray-300 text-sm leading-relaxed">
             This app is free and open to self-host. No ads, no analytics, no third-party connections —
             your data stays on whatever server runs it and goes nowhere else. If it's saved you the
@@ -8,12 +8,12 @@
     </x-card>
 
     @if ($btcAddress)
-    <x-card padding="px-6 py-6">
+    <x-card padding="spacious">
         <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Bitcoin</h3>
         <div class="flex flex-col sm:flex-row items-start gap-6">
             <div class="shrink-0 bg-white p-2 rounded-lg border border-gray-200 dark:border-gray-700">
                 <canvas id="btc-qr" role="img" aria-label="QR code for the BTC address"
-                        data-address="{{ $btcAddress }}"
+                        data-qr="{{ $btcAddress }}"
                         width="200" height="200"></canvas>
             </div>
             <div class="min-w-0 flex-1">
@@ -31,7 +31,29 @@
         </div>
     </x-card>
     @endif
-    <x-card padding="px-6 py-6">
+
+    <x-card padding="spacious">
+        <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Venmo</h3>
+        <div class="flex flex-col sm:flex-row items-start gap-6">
+            <div class="shrink-0 bg-white p-2 rounded-lg border border-gray-200 dark:border-gray-700">
+                <canvas role="img" aria-label="QR code for Venmo @@Josh-Espinoza-18"
+                        data-qr="https://venmo.com/u/Josh-Espinoza-18"
+                        width="200" height="200"></canvas>
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="eyebrow mb-2 text-gray-500 dark:text-gray-400">Venmo handle</p>
+                <p class="text-sm font-mono text-gray-800 dark:text-gray-200 mb-4">@@Josh-Espinoza-18</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
+                    Scan the code with your phone or open Venmo directly.
+                </p>
+                <x-action-button variant="dark" size="lg" href="https://venmo.com/u/Josh-Espinoza-18" rel="noopener">
+                    Venmo me
+                </x-action-button>
+            </div>
+        </div>
+    </x-card>
+
+    <x-card padding="spacious">
         <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100 mb-3">GitHub Sponsors</h3>
         <p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
             Sponsor on GitHub for recurring support. GitHub matches contributions for the first year.

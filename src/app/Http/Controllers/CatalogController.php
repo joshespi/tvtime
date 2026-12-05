@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Movie;
-use App\Services\Catalog\CatalogSearchService;
 use App\Services\Shows\TmdbClient;
+use App\Support\MediaType;
+use App\Support\TitleDetails;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,16 +16,14 @@ use Illuminate\View\View;
  */
 class CatalogController extends Controller
 {
-    public function __construct(
-        private readonly TmdbClient $tmdb,
-        private readonly CatalogSearchService $catalog,
-    ) {}
+    public function __construct(private readonly TmdbClient $tmdb) {}
 
-    public function show(Request $request, string $type, string $tmdbId): View|RedirectResponse
+    public function show(Request $request, MediaType $type, string $tmdbId): View|RedirectResponse
     {
-        return $type === 'movie'
-            ? $this->movie($request, $tmdbId)
-            : $this->tvShow($request, $tmdbId);
+        return match ($type) {
+            MediaType::Movie => $this->movie($request, $tmdbId),
+            MediaType::Show => $this->tvShow($request, $tmdbId),
+        };
     }
 
     /**
@@ -35,17 +33,15 @@ class CatalogController extends Controller
      */
     private function tvShow(Request $request, string $tmdbId): View|RedirectResponse
     {
-        $userShow = $this->catalog->trackedByTmdbId($request->user()->shows(), 'show', [$tmdbId])->first();
+        $showId = $request->user()->shows()
+            ->whereHas('show', fn ($query) => $query->where('tmdb_id', $tmdbId))
+            ->value('show_id');
 
-        if ($userShow) {
-            return redirect()->route('shows.show', $userShow->show_id);
+        if ($showId) {
+            return redirect()->route('shows.show', $showId);
         }
 
-        $details = $this->tmdb->cachedDetails('show', $tmdbId);
-
-        abort_if($details === null, 404);
-
-        return view('catalog.show', ['tmdbId' => $tmdbId, 'details' => $details]);
+        return $this->preview(MediaType::Show, $tmdbId);
     }
 
     /**
@@ -61,39 +57,33 @@ class CatalogController extends Controller
      */
     private function movie(Request $request, string $tmdbId): View
     {
-        $userMovie = $this->catalog
-            ->trackedByTmdbId($request->user()->movies()->withCount('watches'), 'movie', [$tmdbId])
+        // Two queries: the row (with its watch count) and its movie.
+        $userMovie = $request->user()->movies()
+            ->withCount('watches')
+            ->whereHas('movie', fn ($query) => $query->where('tmdb_id', $tmdbId))
+            ->with('movie')
             ->first();
 
-        if ($userMovie) {
-            // Not redundant with the eager load above: trackedByTmdbId() selects
-            // only id+tmdb_id (all it needs to match), so the metadata columns
-            // detailsFromMovie() reads have to be fetched here.
-            $userMovie->load('movie');
-            $details = $this->detailsFromMovie($userMovie->movie);
-        } else {
-            $details = $this->tmdb->cachedDetails('movie', $tmdbId);
+        if (! $userMovie) {
+            return $this->preview(MediaType::Movie, $tmdbId);
         }
 
-        abort_if($details === null, 404);
-
-        return view('catalog.movie', ['tmdbId' => $tmdbId, 'details' => $details, 'userMovie' => $userMovie]);
+        return view('catalog.movie', [
+            'details' => TitleDetails::fromModel($userMovie->movie),
+            'userMovie' => $userMovie,
+        ]);
     }
 
-    /** @return array{title: string, poster_path: ?string, overview: ?string, status: ?string, vote_average: ?float, genres: array<int, string>, release_date: ?string, cast: array, trailer_key: ?string, imdb_id: ?string} */
-    private function detailsFromMovie(Movie $movie): array
+    /** The page for a title the user doesn't track, from (cached) TMDB data. */
+    private function preview(MediaType $type, string $tmdbId): View
     {
-        return [
-            'title' => $movie->title,
-            'poster_path' => $movie->poster_path,
-            'overview' => $movie->overview,
-            'status' => $movie->status,
-            'vote_average' => $movie->vote_average,
-            'genres' => $movie->genres,
-            'release_date' => $movie->release_date?->toDateString(),
-            'cast' => $movie->cast,
-            'trailer_key' => $movie->trailer_key,
-            'imdb_id' => $movie->imdb_id,
-        ];
+        $payload = $this->tmdb->cachedDetails($type, $tmdbId);
+
+        abort_if($payload === null, 404);
+
+        return view("catalog.{$type->value}", [
+            'details' => TitleDetails::fromTmdb($payload, $type),
+            'userMovie' => null,
+        ]);
     }
 }

@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Casts\JsonList;
 use App\Models\Concerns\HasTmdbPoster;
+use App\Models\Contracts\Title;
+use App\Support\MediaType;
+use Carbon\CarbonInterface;
 use Database\Factories\ShowFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
-class Show extends Model
+class Show extends Model implements Title
 {
     /** @use HasFactory<ShowFactory> */
     use HasFactory, HasTmdbPoster;
@@ -33,9 +36,19 @@ class Show extends Model
         ];
     }
 
+    public function mediaType(): MediaType
+    {
+        return MediaType::Show;
+    }
+
     public function detailUrl(): string
     {
         return route('shows.show', $this);
+    }
+
+    public function releaseDate(): ?CarbonInterface
+    {
+        return $this->first_air_date;
     }
 
     public function episodes(): HasMany

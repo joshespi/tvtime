@@ -33,6 +33,29 @@ class RecommendationControllerTest extends TestCase
         ]);
     }
 
+    public function test_dismiss_returns_json_when_the_request_wants_json(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/recommendations/dismiss', ['type' => 'movie', 'tmdb_id' => '603'])
+            ->assertOk()
+            ->assertExactJson(['ok' => true]);
+
+        $this->assertDatabaseHas('dismissed_recommendations', [
+            'user_id' => $user->id,
+            'type' => 'movie',
+            'tmdb_id' => '603',
+        ]);
+    }
+
+    public function test_dismiss_json_validation_failure_is_a_422(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/recommendations/dismiss', ['type' => 'bogus', 'tmdb_id' => '1'])
+            ->assertStatus(422);
+    }
+
     public function test_dismiss_is_idempotent(): void
     {
         $user = User::factory()->create();

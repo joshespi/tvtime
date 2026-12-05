@@ -10,8 +10,6 @@ class HasTmdbPosterTest extends TestCase
 {
     public function test_poster_url_builds_from_the_configured_base_url(): void
     {
-        config(['services.tmdb.image_base_url' => 'https://image.tmdb.org/t/p']);
-
         $show = Show::factory()->make(['poster_path' => '/abc.jpg']);
 
         $this->assertSame('https://image.tmdb.org/t/p/w185/abc.jpg', $show->posterUrl());
@@ -26,8 +24,6 @@ class HasTmdbPosterTest extends TestCase
 
     public function test_poster_url_accepts_a_custom_size(): void
     {
-        config(['services.tmdb.image_base_url' => 'https://image.tmdb.org/t/p']);
-
         $movie = Movie::factory()->make(['poster_path' => '/abc.jpg']);
 
         $this->assertSame('https://image.tmdb.org/t/p/w92/abc.jpg', $movie->posterUrl('w92'));
