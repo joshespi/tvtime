@@ -57,6 +57,16 @@ main() {
   new="$(git rev-parse HEAD)"
   echo "[deploy] ${old:0:7} -> ${new:0:7}"
 
+  # Footer version comes from the nearest v* tag, not a hand-kept .env value.
+  # Exported shell vars beat .env in compose interpolation, and a changed value
+  # makes compose recreate the PHP containers (which re-caches config).
+  local version
+  version="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
+  if [[ -n "$version" ]]; then
+    export APP_VERSION="${version#v}"
+    echo "[deploy] APP_VERSION=$APP_VERSION"
+  fi
+
   # default.conf is bind-mounted, so the merge just changed the live file —
   # check it before anything else moves, rather than finding out at the reload
   # in step 3 with the app already updated.
