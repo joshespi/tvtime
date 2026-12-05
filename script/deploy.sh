@@ -4,6 +4,13 @@
 #
 #   bash script/deploy.sh
 #
+# To deploy an exact tag or commit instead of the tip of main (this is what the
+# CI deploy job does, via /usr/local/bin/deploy-app on the server):
+#
+#   DEPLOY_REF=v1.2.0 bash script/deploy.sh
+#
+# That leaves the checkout on a detached HEAD, which is expected.
+#
 # The per-step work (composer, migrate, assets, caches) lives in
 # docker/php/app-bootstrap.sh, which the app entrypoint runs on every start —
 # so this script only has to make sure it runs once against the new code.
@@ -37,10 +44,16 @@ main() {
     exit 1
   fi
 
-  local old new
+  local old new ref
+  ref="${DEPLOY_REF:-}"
   old="$(git rev-parse HEAD)"
-  git fetch --quiet origin "$branch"
-  git merge --ff-only --quiet "origin/$branch"
+  if [[ -n "$ref" ]]; then
+    git fetch --quiet --force --tags origin
+    git checkout --quiet --detach "$ref"
+  else
+    git fetch --quiet origin "$branch"
+    git merge --ff-only --quiet "origin/$branch"
+  fi
   new="$(git rev-parse HEAD)"
   echo "[deploy] ${old:0:7} -> ${new:0:7}"
 
@@ -84,7 +97,7 @@ main() {
   else
     echo "ERROR: health check $url failed" >&2
     docker compose logs --tail 50 app >&2
-    echo "To roll back:  git reset --hard ${old} && bash script/deploy.sh" >&2
+    echo "To roll back:  DEPLOY_REF=${old} bash script/deploy.sh" >&2
     exit 1
   fi
 }
