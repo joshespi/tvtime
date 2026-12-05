@@ -28,7 +28,7 @@ class ShowController extends Controller
         $sort = WatchlistSort::resolve($request->string('sort')->toString());
 
         $tracked = $request->user()->shows()
-            ->with('show.nextUpcomingEpisode')
+            ->with(['show:id,tmdb_id,title,poster_path,status,vote_average,genres,first_air_date', 'show.nextUpcomingEpisode'])
             ->get();
 
         [$tracked, $genre, $genreOptions] = GenreFilter::fromRequest(

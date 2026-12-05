@@ -87,6 +87,32 @@ class HistoryControllerTest extends TestCase
         $this->assertStringContainsString('Exported Movie', $response->streamedContent());
     }
 
+    public function test_export_rows_cover_both_types_newest_first_with_page_wording(): void
+    {
+        $user = User::factory()->create();
+
+        $movie = Movie::factory()->create(['title' => 'Mid Movie', 'release_date' => '1999-03-31']);
+        UserMovie::factory()->watched(now()->subDays(2))->create(['user_id' => $user->id, 'movie_id' => $movie->id]);
+
+        $show = Show::factory()->create(['title' => 'New Show']);
+        $newest = Episode::factory()->create(['show_id' => $show->id, 'season' => 2, 'episode_number' => 5, 'title' => 'Finale']);
+        $oldest = Episode::factory()->create(['show_id' => $show->id, 'season' => 1, 'episode_number' => 1, 'title' => '=Pilot']);
+        $unwatched = Episode::factory()->create(['show_id' => $show->id, 'title' => 'Skipped']);
+        WatchStatus::factory()->create(['user_id' => $user->id, 'episode_id' => $newest->id, 'watched_at' => now()->subDay()]);
+        WatchStatus::factory()->create(['user_id' => $user->id, 'episode_id' => $oldest->id, 'watched_at' => now()->subDays(3)]);
+        WatchStatus::factory()->create(['user_id' => $user->id, 'episode_id' => $unwatched->id, 'watched_at' => null]);
+
+        $csv = $this->actingAs($user)->get('/history/export')->streamedContent();
+        $rows = array_map(fn ($line) => str_getcsv($line, escape: ''), array_filter(explode(PHP_EOL, $csv)));
+
+        $this->assertSame(['Type', 'Title', 'Details', 'Watched At'], $rows[0]);
+        $this->assertCount(4, $rows);
+        $this->assertSame(['Show', 'New Show', 'S2E5 — Finale'], array_slice($rows[1], 0, 3));
+        $this->assertSame(['Movie', 'Mid Movie', '1999'], array_slice($rows[2], 0, 3));
+        $this->assertSame(['Show', 'New Show', "S1E1 — =Pilot"], array_slice($rows[3], 0, 3));
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $rows[1][3]);
+    }
+
     public function test_export_is_scoped_to_the_authenticated_user(): void
     {
         $user = User::factory()->create();

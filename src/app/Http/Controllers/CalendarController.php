@@ -42,12 +42,14 @@ class CalendarController extends Controller
         $episodesByDate = Episode::query()
             ->airingBetween($gridStart, $gridEnd)
             ->whereIn('show_id', $request->user()->shows()->active()->select('show_id'))
-            ->with('show')
+            ->select(['id', 'show_id', 'season', 'episode_number', 'air_date'])
+            ->with('show:id,title')
             ->get()
             ->groupBy(fn (Episode $episode) => $episode->air_date->toDateString());
 
         $moviesByDate = Movie::query()
             ->releasingBetween($gridStart, $gridEnd)
+            ->select(['id', 'tmdb_id', 'title', 'release_date'])
             ->whereIn('id', $request->user()->movies()->select('movie_id'))
             ->get()
             ->groupBy(fn (Movie $movie) => $movie->release_date->toDateString());

@@ -39,6 +39,7 @@ class UpNextController extends Controller
         // one comes from its own relation so the two can't overwrite each other.
         $watchingShows = $request->user()->shows()->active()
             ->with([
+                'show:id,title,poster_path',
                 'show.episodes' => fn ($query) => $query
                     ->unwatchedAiredFor($userId)
                     ->orderBy('season')
@@ -55,7 +56,7 @@ class UpNextController extends Controller
 
         $movieWatchlist = $request->user()->movies()
             ->inWatchlist()
-            ->with('movie')
+            ->with('movie:id,tmdb_id,title,poster_path,release_date,vote_average')
             ->withCount('watches')
             ->latest()
             ->get();
@@ -81,7 +82,7 @@ class UpNextController extends Controller
     public function airingSoon(Request $request): View
     {
         $watchingShows = $request->user()->shows()->active()
-            ->with('show.nextUpcomingEpisode')
+            ->with(['show:id,title,poster_path', 'show.nextUpcomingEpisode'])
             ->get();
 
         return view('airing-soon', [
