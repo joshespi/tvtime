@@ -3,7 +3,9 @@
 namespace App\Services\Catalog;
 
 use App\Models\User;
+use App\Models\UserShow;
 use App\Services\Shows\TmdbClient;
+use App\Support\MediaType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -50,14 +52,14 @@ class RecommendationService
         // back in, or the 12h cache expired.
         $dismissed = $user->dismissedRecommendations()->get(['type', 'tmdb_id'])->groupBy('type');
         $excluded = [
-            'show' => $showIds->concat($dismissed->get('show', collect())->pluck('tmdb_id'))->all(),
-            'movie' => $movieIds->concat($dismissed->get('movie', collect())->pluck('tmdb_id'))->all(),
+            MediaType::Show->value => $showIds->concat($dismissed->get(MediaType::Show->value, collect())->pluck('tmdb_id'))->all(),
+            MediaType::Movie->value => $movieIds->concat($dismissed->get(MediaType::Movie->value, collect())->pluck('tmdb_id'))->all(),
         ];
 
-        $seedShowIds = $this->tmdbIds($showRows->filter(fn ($userShow) => $userShow->status->isActive()));
+        $seedShowIds = $this->tmdbIds($showRows->filter(fn (UserShow $userShow) => $userShow->status->isActive()));
 
-        $seeds = $this->seeds($seedShowIds, 'show')
-            ->concat($this->seeds($movieIds, 'movie'))
+        $seeds = $this->seeds($seedShowIds, MediaType::Show)
+            ->concat($this->seeds($movieIds, MediaType::Movie))
             ->all();
 
         // The underlying fetch is cached for 12h, so a plain sort-and-take would
@@ -99,9 +101,9 @@ class RecommendationService
      * shuffling the display order of one fixed candidate pool.
      *
      * @param  Collection<int, string>  $ids
-     * @return Collection<int, array{type: string, id: string}>
+     * @return Collection<int, array{type: MediaType, id: string}>
      */
-    private function seeds(Collection $ids, string $type): Collection
+    private function seeds(Collection $ids, MediaType $type): Collection
     {
         return $ids->random(min($ids->count(), self::SEED_LIMIT))
             ->map(fn (string $id) => ['type' => $type, 'id' => $id])
@@ -113,7 +115,7 @@ class RecommendationService
      * fetched in one concurrent batch for the rest — this runs while the
      * dashboard renders, so the misses must not queue up behind each other.
      *
-     * @param  array<int, array{type: string, id: string}>  $seeds
+     * @param  array<int, array{type: MediaType, id: string}>  $seeds
      * @return array<int, array>
      */
     private function fetch(array $seeds): array
@@ -164,9 +166,9 @@ class RecommendationService
         return array_merge(...$results ?: [[]]);
     }
 
-    /** @param  array{type: string, id: string}  $seed */
+    /** @param  array{type: MediaType, id: string}  $seed */
     private function cacheKey(array $seed): string
     {
-        return "recommendations:{$seed['type']}:{$seed['id']}";
+        return "recommendations:{$seed['type']->value}:{$seed['id']}";
     }
 }

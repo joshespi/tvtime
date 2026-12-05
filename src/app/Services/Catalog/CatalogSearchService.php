@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserMovie;
 use App\Models\UserShow;
 use App\Services\Shows\TmdbClient;
+use App\Support\MediaType;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -34,6 +35,12 @@ class CatalogSearchService
         ) ?? [];
     }
 
+    /** The trimmed ?q= search term, '' when absent. */
+    public function queryFrom(Request $request): string
+    {
+        return $request->string('q')->trim()->toString();
+    }
+
     /**
      * Convenience for the /shows, /movies, and /dashboard pages, which each embed
      * <x-catalog-search> and need the same "trim ?q=, search unless blank" dance.
@@ -42,7 +49,7 @@ class CatalogSearchService
      */
     public function forRequest(Request $request): array
     {
-        $query = $request->string('q')->trim()->toString();
+        $query = $this->queryFrom($request);
 
         return [
             'query' => $query,
@@ -66,13 +73,14 @@ class CatalogSearchService
 
         $ids = collect($results)->groupBy('type')->map(fn (Collection $group) => $group->pluck('id')->all());
 
-        $movies = $this->trackedByTmdbId($user->movies()->withCount('watches'), 'movie', $ids->get('movie', []));
-        $shows = $this->trackedByTmdbId($user->shows(), 'show', $ids->get('show', []));
+        $movies = $this->trackedByTmdbId($user->movies()->withCount('watches'), MediaType::Movie, $ids->get(MediaType::Movie->value, []));
+        $shows = $this->trackedByTmdbId($user->shows(), MediaType::Show, $ids->get(MediaType::Show->value, []));
 
         return array_map(function (array $result) use ($movies, $shows) {
-            $result['tracked'] = $result['type'] === 'movie'
-                ? $this->movieState($movies->get((string) $result['id']))
-                : $this->showState($shows->get((string) $result['id']));
+            $result['tracked'] = match (MediaType::from($result['type'])) {
+                MediaType::Movie => $this->movieState($movies->get((string) $result['id'])),
+                MediaType::Show => $this->showState($shows->get((string) $result['id'])),
+            };
 
             return $result;
         }, $results);
@@ -82,18 +90,17 @@ class CatalogSearchService
      * The user's rows for the given TMDB ids, keyed by TMDB id. Only the id
      * columns are selected — nothing here renders the stored metadata.
      *
-     * Public so CatalogController can reuse it for its own single-id "is this
-     * already tracked?" lookup, rather than re-deriving the same whereHas query.
-     *
-     * @param  HasMany<UserMovie|UserShow, User>  $relation
+     * @param  HasMany<UserMovie|UserShow, User>  $relation  The user's relation for $type, with any extra constraints/counts applied.
      * @param  array<int, string>  $tmdbIds
      * @return Collection<string, UserMovie|UserShow>
      */
-    public function trackedByTmdbId(HasMany $relation, string $name, array $tmdbIds): Collection
+    private function trackedByTmdbId(HasMany $relation, MediaType $type, array $tmdbIds): Collection
     {
         if ($tmdbIds === []) {
             return collect();
         }
+
+        $name = $type->relation();
 
         return $relation
             ->whereHas($name, fn ($query) => $query->whereIn('tmdb_id', $tmdbIds))
@@ -107,7 +114,7 @@ class CatalogSearchService
      * follow-up action — so the card renders them with a single branch instead
      * of probing for whichever url key each type happens to set.
      *
-     * @return array{label: string, action?: array{label: string, url: string, post: bool}}|null
+     * @return array{label: string, action?: array{label: string, url: string, method?: string}}|null
      */
     private function movieState(?UserMovie $userMovie): ?array
     {
@@ -121,14 +128,13 @@ class CatalogSearchService
             $state['action'] = [
                 'label' => 'Watch again',
                 'url' => route('movies.watch-again', $userMovie),
-                'post' => true,
             ];
         }
 
         return $state;
     }
 
-    /** @return array{label: string, action?: array{label: string, url: string, post: bool}}|null */
+    /** @return array{label: string, action?: array{label: string, url: string, method?: string}}|null */
     private function showState(?UserShow $userShow): ?array
     {
         if (! $userShow) {
@@ -140,7 +146,7 @@ class CatalogSearchService
             'action' => [
                 'label' => 'View',
                 'url' => route('shows.show', $userShow->show_id),
-                'post' => false,
+                'method' => 'GET',
             ],
         ];
     }

@@ -2,7 +2,7 @@
 
 @if (! empty($cast))
     <div class="mt-4">
-        <h3 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Cast</h3>
+        <x-section-heading as="h3" class="mb-2 text-xl sm:text-2xl">Cast</x-section-heading>
         <div class="flex gap-3 overflow-x-auto pb-1">
             @foreach ($cast as $member)
                 <div class="shrink-0 w-20 text-center">

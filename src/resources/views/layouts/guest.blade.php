@@ -8,9 +8,11 @@
             {{-- Offset by the safe area: the installed iOS app draws under a translucent status bar. --}}
             <x-theme-toggle class="absolute top-[calc(1rem+env(safe-area-inset-top))] right-4" />
 
-            <div class="app-panel grid w-full max-w-3xl overflow-hidden sm:grid-cols-[2fr_3fr]">
+            <x-card padding="none" class="grid w-full max-w-3xl overflow-hidden sm:grid-cols-[2fr_3fr]">
                 <div class="relative hidden bg-gray-900 sm:block">
-                    <img src="{{ asset('brand/cinema.webp') }}" alt="" class="absolute inset-0 h-full w-full object-cover">
+                    @if (config('app.brand_assets'))
+                        <img src="{{ asset('brand/cinema.webp') }}" alt="" class="absolute inset-0 h-full w-full object-cover">
+                    @endif
                 </div>
                 <div class="px-6 py-8 sm:p-10">
                     <a href="/" aria-label="{{ config('app.name') }} home">
@@ -19,7 +21,7 @@
                     <h1 class="font-display font-normal mb-6 mt-8 text-4xl tracking-tight">{{ $title }}</h1>
                     {{ $slot }}
                 </div>
-            </div>
+            </x-card>
         </div>
     </body>
 </html>

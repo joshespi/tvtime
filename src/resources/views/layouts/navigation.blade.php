@@ -1,13 +1,7 @@
 @php
-    // Defined once and rendered twice below — desktop (x-nav-link) and mobile
-    // (x-responsive-nav-link) — so a new page is a one-line change here.
-    $navLinks = [
-        ['route' => 'dashboard', 'pattern' => 'dashboard', 'label' => __('Dashboard')],
-        ['route' => 'shows.index', 'pattern' => 'shows.*', 'label' => __('My Shows')],
-        ['route' => 'movies.index', 'pattern' => 'movies.*', 'label' => __('My Movies')],
-        ['route' => 'calendar.index', 'pattern' => 'calendar.*', 'label' => __('Calendar')],
-        ['route' => 'history.index', 'pattern' => 'history.*', 'label' => __('History')],
-    ];
+    // Rendered twice below — desktop (x-nav-link) and mobile
+    // (x-responsive-nav-link) — from the shared App\Support\NavItems list.
+    $navLinks = \App\Support\NavItems::all();
 @endphp
 
 <nav x-data="{ open: false }" class="pt-[env(safe-area-inset-top)] bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
@@ -25,7 +19,7 @@
                 <!-- Navigation Links -->
                 <div class="hidden nav:ms-3 nav:flex nav:items-center lg:ms-8 lg:gap-1">
                     @foreach ($navLinks as $link)
-                        <x-nav-link :href="route($link['route'])" :active="request()->routeIs($link['pattern'])">
+                        <x-nav-link :href="route($link['route'])" :active="\App\Support\NavItems::isCurrent($link)">
                             {{ $link['label'] }}
                         </x-nav-link>
                     @endforeach
@@ -38,7 +32,7 @@
 
                 <x-dropdown align="right" width="48">
                     <x-slot name="trigger">
-                        <button type="button" aria-haspopup="menu" class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition ease-in-out duration-150">
+                        <button type="button" aria-haspopup="menu" class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 transition ease-in-out duration-150">
                             <div class="max-w-24 truncate lg:max-w-40">{{ Auth::user()->name }}</div>
 
                             <div class="ms-1">
@@ -86,7 +80,7 @@
     <div id="mobile-nav" :class="{'block': open, 'hidden': ! open}" class="hidden nav:hidden">
         <div class="pt-2 pb-3 space-y-1">
             @foreach ($navLinks as $link)
-                <x-responsive-nav-link :href="route($link['route'])" :active="request()->routeIs($link['pattern'])">
+                <x-responsive-nav-link :href="route($link['route'])" :active="\App\Support\NavItems::isCurrent($link)">
                     {{ $link['label'] }}
                 </x-responsive-nav-link>
             @endforeach

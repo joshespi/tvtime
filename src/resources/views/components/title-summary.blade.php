@@ -1,34 +1,22 @@
-@props(['posterUrl' => null, 'title', 'date' => null, 'status' => null, 'voteAverage' => null, 'genres' => [], 'overview' => null])
+@props(['details'])
 
 {{-- The poster + "year · status · ★ rating" + genres + blurb header, shared by
      the tracked-show detail page and the catalog preview of an untracked title.
-     Props are scalars rather than a model or a $details array so both callers
-     can feed it without one of them having to fake the other's shape.
+     $details is an App\Support\TitleDetails, built from a model or a TMDB
+     payload, so both callers feed it the same shape.
 
      The action row is the slot — including the trailer link — because the two
      pages order their controls differently, and owning the order here would
      force one of them to change. --}}
-@php
-    $year = $date ? \Illuminate\Support\Carbon::parse($date)->format('Y') : null;
-@endphp
-
 <x-card class="flex items-start gap-4">
-    <x-show-poster :url="$posterUrl" :alt="$title" class="w-20 h-[7.5rem] sm:w-32 sm:h-48" />
+    <x-show-poster :url="$details->posterUrl()" :alt="$details->title" size="lg" />
     <div class="min-w-0">
-        <p class="text-sm text-gray-500 dark:text-gray-400 flex flex-wrap items-center gap-x-2">
-            @if ($year)
-                <span>{{ $year }}</span>
-            @endif
-            @if ($status)
-                <span>&middot; {{ $status }}</span>
-            @endif
-            @if ($voteAverage)
-                <span>&middot; &#9733; {{ number_format($voteAverage, 1) }}</span>
-            @endif
+        <p class="media-meta mt-0 text-sm">
+            <x-title-meta :date="$details->date" :status="$details->status" :rating="$details->voteAverage" />
         </p>
-        <x-genre-list :genres="$genres" class="mt-1" />
-        @if ($overview)
-            <p class="text-sm text-gray-600 dark:text-gray-300 mt-3 leading-relaxed">{{ $overview }}</p>
+        <x-genre-list :genres="$details->genres" class="mt-1" />
+        @if ($details->overview)
+            <p class="text-sm text-gray-600 dark:text-gray-300 mt-3 leading-relaxed">{{ $details->overview }}</p>
         @endif
         <div class="mt-3 flex flex-wrap items-center gap-2">
             {{ $slot }}

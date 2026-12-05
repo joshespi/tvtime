@@ -53,7 +53,6 @@ class SearchControllerTest extends TestCase
         $user = User::factory()->create();
 
         Http::fake([
-            'api.themoviedb.org/3/tv/1396/season/*' => Http::response(['episodes' => []]),
             'api.themoviedb.org/3/tv/1396*' => Http::response([
                 'id' => 1396,
                 'name' => 'Breaking Bad',
@@ -71,6 +70,20 @@ class SearchControllerTest extends TestCase
         $response->assertRedirect(route('shows.index'));
         $show = Show::query()->where('tmdb_id', '1396')->firstOrFail();
         $this->assertDatabaseHas('user_shows', ['user_id' => $user->id, 'show_id' => $show->id, 'status' => 'watching']);
+    }
+
+    public function test_store_tracks_a_freshly_synced_catalog_show_without_calling_tmdb(): void
+    {
+        $user = User::factory()->create();
+        $show = Show::factory()->create(['tmdb_id' => '1396', 'synced_at' => now(), 'cast' => []]);
+
+        Http::fake();
+
+        $this->actingAs($user)->post('/search', ['type' => 'show', 'external_id' => '1396'])
+            ->assertRedirect(route('shows.index'));
+
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('user_shows', ['user_id' => $user->id, 'show_id' => $show->id]);
     }
 
     public function test_store_show_is_idempotent(): void
@@ -163,7 +176,6 @@ class SearchControllerTest extends TestCase
         $user = User::factory()->create();
 
         Http::fake([
-            'api.themoviedb.org/3/tv/1396/season/*' => Http::response(['episodes' => []]),
             'api.themoviedb.org/3/tv/1396*' => Http::response([
                 'id' => 1396,
                 'name' => 'Breaking Bad',
@@ -283,7 +295,7 @@ class SearchControllerTest extends TestCase
         $tracked = $response->viewData('results')[0]['tracked'];
         $this->assertStringContainsString('Watched once', $tracked['label']);
         $this->assertSame(route('movies.watch-again', $user->movies()->first()), $tracked['action']['url']);
-        $this->assertTrue($tracked['action']['post']);
+        $this->assertArrayNotHasKey('method', $tracked['action']);
     }
 
     public function test_search_results_for_untracked_titles_are_not_annotated(): void

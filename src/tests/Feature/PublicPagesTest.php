@@ -57,4 +57,13 @@ class PublicPagesTest extends TestCase
             ->assertOk()
             ->assertSee('bc1qexampleaddress');
     }
+
+    public function test_the_donate_page_shows_venmo(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/donate')
+            ->assertOk()
+            ->assertSee('@Josh-Espinoza-18')
+            ->assertDontSee('@@Josh-Espinoza-18')
+            ->assertSee('https://venmo.com/u/Josh-Espinoza-18');
+    }
 }

@@ -1,1 +1,3 @@
-<h2 {{ $attributes->merge(['class' => 'section-label']) }}>{{ $slot }}</h2>
+@props(['as' => 'h2'])
+
+<{{ $as }} {{ $attributes->merge(['class' => 'section-label']) }}>{{ $slot }}</{{ $as }}>

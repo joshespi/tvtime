@@ -46,8 +46,6 @@ class NewEpisodeAiredTest extends TestCase
 
     public function test_to_web_push_includes_the_show_and_episode(): void
     {
-        config(['services.tmdb.image_base_url' => 'https://image.tmdb.org/t/p']);
-
         $show = Show::factory()->create(['title' => 'Breaking Bad', 'poster_path' => '/poster.jpg']);
         $episode = Episode::factory()->create(['show_id' => $show->id, 'season' => 1, 'episode_number' => 1, 'title' => 'Pilot']);
 

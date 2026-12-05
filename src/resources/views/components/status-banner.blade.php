@@ -9,7 +9,7 @@
     $message = $hasSlot ? $slot : ($fromSession ? session('status') : null);
     $classes = $isError
         ? 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400'
-        : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
+        : 'bg-success-50 dark:bg-success-500/10 text-success-800 dark:text-success-300';
 @endphp
 
 @if ($message)

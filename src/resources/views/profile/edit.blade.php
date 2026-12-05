@@ -1,11 +1,11 @@
 <x-app-layout title="Profile" spacing="space-y-6">
-    <x-card padding="p-4 sm:p-8">
+    <x-card padding="roomy">
         <div class="max-w-xl">
             @include('profile.partials.update-profile-information-form')
         </div>
     </x-card>
 
-    <x-card padding="p-4 sm:p-8">
+    <x-card padding="roomy">
         <div class="max-w-xl flex items-center justify-between gap-4">
             <div>
                 <x-section-heading>Your Stats</x-section-heading>
@@ -15,25 +15,25 @@
         </div>
     </x-card>
 
-    <x-card padding="p-4 sm:p-8">
+    <x-card padding="roomy">
         <div class="max-w-xl">
             @include('profile.partials.update-notifications-form')
         </div>
     </x-card>
 
-    <x-card padding="p-4 sm:p-8">
+    <x-card padding="roomy">
         <div class="max-w-xl">
             @include('profile.partials.update-recommendations-form')
         </div>
     </x-card>
 
-    <x-card padding="p-4 sm:p-8">
+    <x-card padding="roomy">
         <div class="max-w-xl">
             @include('profile.partials.update-password-form')
         </div>
     </x-card>
 
-    <x-card padding="p-4 sm:p-8">
+    <x-card padding="roomy">
         <div class="max-w-xl">
             @include('profile.partials.delete-user-form')
         </div>

@@ -1,7 +1,7 @@
 <button
     type="button"
     onclick="toggleTheme()"
-    {{ $attributes->merge(['class' => 'inline-flex items-center justify-center rounded-md p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition']) }}
+    {{ $attributes->merge(['class' => 'inline-flex items-center justify-center rounded-md p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500 transition']) }}
     aria-label="Toggle dark mode"
     data-theme-toggle aria-pressed="false"
 >

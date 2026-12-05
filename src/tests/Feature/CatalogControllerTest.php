@@ -7,6 +7,7 @@ use App\Models\Show;
 use App\Models\User;
 use App\Models\UserMovie;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\FakesTmdb;
 use Tests\TestCase;
@@ -68,6 +69,8 @@ class CatalogControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('The Matrix');
         $response->assertSee('Add to watchlist');
+        // The type badge rides in the default heading via the headingSuffix slot.
+        $response->assertSeeInOrder(['<h1 class="masthead page-title">', 'The Matrix', 'Movie', '</h1>'], false);
     }
 
     public function test_shows_watchlist_state_for_a_tracked_movie_using_local_metadata(): void
@@ -124,5 +127,38 @@ class CatalogControllerTest extends TestCase
         $this->actingAs($user)->get('/catalog/movie/abc')->assertNotFound();
 
         Http::assertNothingSent();
+    }
+
+    public function test_catalog_route_404s_an_unknown_type_without_calling_tmdb(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get('/catalog/tv/1396')->assertNotFound();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_tracked_movie_lookup_takes_two_queries(): void
+    {
+        $user = User::factory()->create();
+        $movie = Movie::factory()->create(['tmdb_id' => '603']);
+        $this->trackMovie($user, $movie);
+        Http::fake();
+
+        $this->actingAs($user);
+
+        $queries = collect();
+        DB::listen(function ($query) use ($queries) {
+            if (str_contains($query->sql, 'user_movies')) {
+                $queries->push($query->sql);
+            }
+        });
+
+        $this->get('/catalog/movie/603')->assertOk();
+
+        // The user_movies row (with whereHas + watch count in one statement) — the
+        // movie itself is the second query, against `movies` only.
+        $this->assertCount(1, $queries);
     }
 }

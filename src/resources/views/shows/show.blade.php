@@ -3,10 +3,7 @@
 
     <x-text-link :href="route('shows.index')">&larr; My Shows</x-text-link>
 
-    <x-title-summary :poster-url="$show->posterUrl(\App\Support\TmdbImage::SIZE_DETAIL)" :title="$show->title"
-                     :date="$show->first_air_date" :status="$show->status"
-                     :vote-average="$show->vote_average" :genres="$show->genres"
-                     :overview="$show->overview">
+    <x-title-summary :details="\App\Support\TitleDetails::fromModel($show)">
         <x-tracking-status-select :user-show="$userShow" />
         <x-trailer-link :trailer-key="$show->trailer_key" />
         <x-imdb-link :imdb-id="$show->imdb_id" />
@@ -25,14 +22,12 @@
     @forelse ($seasons as $season => ['episodes' => $episodes, 'total' => $total, 'watched' => $watchedCount, 'hasAiredUnwatched' => $hasAiredUnwatched])
         {{-- Native <details>, like <x-collapsible-section>: folds without JS.
              Which season starts open is picked in the controller. --}}
-        <x-card padding="" class="relative">
+        <x-card padding="none" class="relative">
         <details id="season-{{ $season }}" @if ($season === $openSeason) open @endif class="group">
-            <summary class="flex cursor-pointer items-center gap-3 px-6 py-3 {{ $hasAiredUnwatched ? 'pe-44' : '' }} list-none [&::-webkit-details-marker]:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl">
-                <svg class="h-4 w-4 shrink-0 text-gray-400 transition-transform duration-150 group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7" />
-                </svg>
+            <summary class="flex cursor-pointer items-center gap-3 px-6 py-3 {{ $hasAiredUnwatched ? 'pe-44' : '' }} list-none [&::-webkit-details-marker]:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-lg">
+                <x-disclosure-chevron class="text-gray-400" />
                 <h3 class="font-semibold text-gray-900 dark:text-gray-100">Season {{ $season }}</h3>
-                <span class="text-sm {{ $watchedCount === $total ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400' }}">
+                <span class="text-sm {{ $watchedCount === $total ? 'text-success-600 dark:text-success-400' : 'text-gray-500 dark:text-gray-400' }}">
                     {{ $watchedCount }}/{{ $total }}
                 </span>
             </summary>

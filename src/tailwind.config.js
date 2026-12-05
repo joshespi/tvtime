@@ -1,5 +1,6 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
+import colors from 'tailwindcss/colors';
 
 // Shared with config/app.php (theme_colors), so the PWA chrome matches gray-50/900.
 import paper from './resources/paper.json';
@@ -26,9 +27,12 @@ export default {
         screens: { sm, md, nav: md, ...largerScreens },
         extend: {
             colors: {
-                success: '#087941',
+                // Positive states (tracked, aired, saved). The scale is Tailwind's
+                // emerald; DEFAULT is the darker check-mark green.
+                success: { ...colors.emerald, DEFAULT: '#087941' },
                 gray: paper,
-                indigo: {
+                // The burgundy brand scale (formerly a remapped `indigo`).
+                brand: {
                     50: '#fbefed', 100: '#f4deda', 200: '#ebc1bd',
                     300: '#efa9a2', 400: '#e98d83', 500: '#b44646',
                     600: '#92383c', 700: '#782d33', 800: '#60252c',

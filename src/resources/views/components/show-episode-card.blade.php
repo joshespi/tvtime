@@ -1,16 +1,15 @@
 {{-- A tracked show with one episode's details in the $meta slot, and any action
-     (e.g. mark-watched) in the default slot. --}}
+     (e.g. mark-watched) in the default slot. The optional $label slot (the
+     episode code) takes its own line above the rest of the meta. --}}
 @props(['show'])
 
-<x-card class="flex items-start gap-4">
-    <x-show-poster :url="$show->posterUrl()" :alt="$show->title" class="w-12 h-18" :href="$show->detailUrl()" />
-    <div class="min-w-0 flex-1 flex flex-col gap-2">
-        <div class="min-w-0">
-            <a href="{{ $show->detailUrl() }}" class="media-title">{{ $show->title }}</a>
-            <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-snug text-gray-600 dark:text-gray-400">
-                {{ $meta }}
-            </p>
-        </div>
-        {{ $slot }}
-    </div>
-</x-card>
+<x-media-card :href="$show->detailUrl()" :poster-url="$show->posterUrl()" :title="$show->title"
+              poster-size="sm" meta-class="text-sm leading-snug">
+    <x-slot:meta>
+        @isset($label)
+            <span class="basis-full">{{ $label }}</span>
+        @endisset
+        {{ $meta }}
+    </x-slot:meta>
+    <x-slot:actions>{{ $slot }}</x-slot:actions>
+</x-media-card>

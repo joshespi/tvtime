@@ -7,12 +7,14 @@ use App\Services\Movies\MovieSyncService;
 use App\Services\Shows\ShowSyncService;
 use App\Services\Shows\TmdbUnavailableException;
 use App\Services\TitleNotFoundException;
+use App\Support\MediaType;
 use App\Support\TrackingStatus;
 use App\Support\WatchCount;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 
 class SearchController extends Controller
 {
@@ -32,7 +34,7 @@ class SearchController extends Controller
      */
     public function suggest(Request $request): JsonResponse
     {
-        $query = $request->string('q')->trim()->toString();
+        $query = $this->catalog->queryFrom($request);
 
         if (mb_strlen($query) < 2) {
             return response()->json([]);
@@ -51,16 +53,19 @@ class SearchController extends Controller
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'in:show,movie'],
+            'type' => ['required', Rule::enum(MediaType::class)],
             'external_id' => ['required', 'integer', 'min:1'],
         ]);
 
+        $type = MediaType::from($validated['type']);
+
         try {
-            return $validated['type'] === 'movie'
-                ? $this->storeMovie($request, $validated['external_id'])
-                : $this->storeShow($request, $validated['external_id']);
+            return match ($type) {
+                MediaType::Movie => $this->storeMovie($request, $validated['external_id']),
+                MediaType::Show => $this->storeShow($request, $validated['external_id']),
+            };
         } catch (TitleNotFoundException) {
-            return $this->respondError($request, "Could not find that {$validated['type']} on TMDB.");
+            return $this->respondError($request, "Could not find that {$type->value} on TMDB.");
         } catch (TmdbUnavailableException) {
             return $this->respondError($request, self::UNAVAILABLE);
         }

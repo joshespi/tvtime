@@ -43,8 +43,6 @@ class MovieReleasedTest extends TestCase
 
     public function test_to_web_push_includes_the_movie_title(): void
     {
-        config(['services.tmdb.image_base_url' => 'https://image.tmdb.org/t/p']);
-
         $movie = Movie::factory()->create(['title' => 'The Matrix', 'poster_path' => '/poster.jpg']);
 
         $notification = new MovieReleased($movie);

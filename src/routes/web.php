@@ -33,8 +33,8 @@ Route::middleware('auth')->group(function () {
         ->name('search.suggest');
     Route::post('/search', [SearchController::class, 'store'])->name('search.store');
 
+    // {type} binds to App\Support\MediaType, so an unknown type 404s.
     Route::get('/catalog/{type}/{tmdbId}', [CatalogController::class, 'show'])
-        ->where('type', 'show|movie')
         ->whereNumber('tmdbId')
         ->name('catalog.show');
 

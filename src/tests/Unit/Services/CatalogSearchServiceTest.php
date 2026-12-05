@@ -15,8 +15,6 @@ class CatalogSearchServiceTest extends TestCase
     {
         parent::setUp();
 
-        config(['services.tmdb.image_base_url' => 'https://image.tmdb.org/t/p']);
-
         $this->service = app(CatalogSearchService::class);
     }
 

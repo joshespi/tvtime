@@ -1,5 +1,9 @@
 @props(['type'])
 
-<span {{ $attributes->merge(['class' => 'align-middle '.\App\Support\MediaTypeStyle::badgeClasses($type)]) }}>
-    {{ \App\Support\MediaTypeStyle::label($type) }}
+@php
+    $type = \App\Support\MediaType::of($type);
+@endphp
+
+<span {{ $attributes->merge(['class' => 'align-middle '.$type->badgeClasses()]) }}>
+    {{ $type->label() }}
 </span>
