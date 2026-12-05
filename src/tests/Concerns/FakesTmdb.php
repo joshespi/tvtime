@@ -7,16 +7,16 @@ use Illuminate\Support\Facades\Http;
 /** Canned TMDB responses for the one show and one movie the sync tests share. */
 trait FakesTmdb
 {
-    /** Breaking Bad (id 1396) with a one-episode season. */
+    /**
+     * Breaking Bad (id 1396), each season a one-episode season. Seasons ride on
+     * /tv/{id}'s append_to_response, so every request gets this one payload
+     * with all the season/N keys in it — the client reads only the ones it asked for.
+     */
     protected function fakeTmdbShow(int $seasons = 1): void
     {
         Http::fake([
-            'api.themoviedb.org/3/tv/1396/season/*' => Http::response([
-                'episodes' => [
-                    ['episode_number' => 1, 'name' => 'Pilot', 'air_date' => '2008-01-20', 'id' => 111],
-                ],
-            ]),
             'api.themoviedb.org/3/tv/1396*' => Http::response([
+                ...$this->fakeSeasons($seasons),
                 'id' => 1396,
                 'name' => 'Breaking Bad',
                 'poster_path' => '/poster.jpg',
@@ -29,6 +29,28 @@ trait FakesTmdb
                 'external_ids' => ['imdb_id' => 'tt0903747'],
             ]),
         ]);
+    }
+
+    /**
+     * `season/N` keys as TMDB's append_to_response returns them, one episode
+     * each (season 1's is the Pilot, id 111).
+     *
+     * @return array<string, array{episodes: array<int, array<string, mixed>>}>
+     */
+    protected function fakeSeasons(int $seasons, int $from = 1): array
+    {
+        $payload = [];
+
+        for ($season = $from; $season <= $seasons; $season++) {
+            $payload["season/{$season}"] = ['episodes' => [[
+                'episode_number' => 1,
+                'name' => $season === 1 ? 'Pilot' : "S{$season} premiere",
+                'air_date' => '2008-01-20',
+                'id' => $season === 1 ? 111 : 1000 + $season,
+            ]]];
+        }
+
+        return $payload;
     }
 
     /** The Matrix (id 603). */
@@ -53,7 +75,6 @@ trait FakesTmdb
     protected function fakeTmdbShowRefresh(string $tmdbId): void
     {
         Http::fake([
-            "api.themoviedb.org/3/tv/{$tmdbId}/season/*" => Http::response(['episodes' => []]),
             "api.themoviedb.org/3/tv/{$tmdbId}*" => Http::response([
                 'id' => (int) $tmdbId,
                 'name' => 'A Show',

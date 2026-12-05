@@ -5,6 +5,7 @@ namespace App\Listeners;
 use App\Models\NotificationSent;
 use App\Notifications\Concerns\TracksNotificationSubject;
 use Illuminate\Notifications\Events\NotificationSent as NotificationSentEvent;
+use NotificationChannels\WebPush\WebPushChannel;
 
 /**
  * Records notifications_sent once a notification has actually been delivered
@@ -29,6 +30,12 @@ use Illuminate\Notifications\Events\NotificationSent as NotificationSentEvent;
  */
 class RecordNotificationSent
 {
+    /** Event channel name (or channel class) → the label stored in notifications_sent.channel. */
+    private const CHANNEL_LABELS = [
+        'mail' => 'mail',
+        WebPushChannel::class => 'push',
+    ];
+
     public function handle(NotificationSentEvent $event): void
     {
         $notification = $event->notification;
@@ -50,7 +57,7 @@ class RecordNotificationSent
             'user_id' => $event->notifiable->getKey(),
             'subject_type' => $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),
-            'channel' => $event->channel === 'mail' ? 'mail' : 'push',
+            'channel' => self::CHANNEL_LABELS[$event->channel] ?? $event->channel,
             'sent_at' => $now,
             'created_at' => $now,
             'updated_at' => $now,

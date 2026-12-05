@@ -21,15 +21,17 @@ class CheckMovieReleases extends Command
     {
         $tracked = Movie::query()->whereHas('userMovies')->get();
 
-        foreach ($tracked as $movie) {
-            try {
-                $movies->refreshMetadata($movie);
-            } catch (Throwable $e) {
-                Log::error('Failed to refresh metadata for movie', ['movie_id' => $movie->id, 'message' => $e->getMessage()]);
-            }
+        // Pooled TMDB fetches, and only for movies that are due — near their
+        // release date, undated, or not synced for a week. Per-movie failures
+        // are logged inside.
+        try {
+            $counts = $movies->refreshAll($tracked);
+        } catch (Throwable $e) {
+            Log::error('Failed to refresh movie metadata', ['message' => $e->getMessage()]);
+            $counts = ['refreshed' => 0, 'skipped' => 0, 'failed' => $tracked->count()];
         }
 
-        $this->info("Refreshed metadata for {$tracked->count()} movie(s).");
+        $this->info("Refreshed metadata for {$counts['refreshed']} movie(s), skipped {$counts['skipped']} not due, {$counts['failed']} failed.");
 
         $releasingToday = $tracked->filter(
             fn (Movie $movie) => $movie->release_date?->isToday()
@@ -50,7 +52,7 @@ class CheckMovieReleases extends Command
 
         foreach ($releasingToday as $movie) {
             foreach ($watchlistedByMovie->get($movie->id, collect()) as $userMovie) {
-                if (DedupedNotifier::notifyOnce($alreadySent, $userMovie->user, new MovieReleased($movie), $movie)) {
+                if (DedupedNotifier::notifyOnce($alreadySent, $userMovie->user, new MovieReleased($movie))) {
                     $notified++;
                 }
             }

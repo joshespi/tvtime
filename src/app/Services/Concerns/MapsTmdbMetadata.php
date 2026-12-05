@@ -36,6 +36,11 @@ trait MapsTmdbMetadata
      * What a daily refresh overwrites. Cast/trailer are left alone (the refresh
      * fetch doesn't request them), and a missing field keeps the stored value.
      *
+     * synced_at means "last checked against TMDB", not "last changed": the
+     * refresh jobs' freshness rules (MovieSyncService::isDue(),
+     * ShowSyncService::isSettled()) read it, so it's bumped on every refresh.
+     * The other columns only reach the UPDATE when their value changed.
+     *
      * @param  array<string, mixed>  $details
      * @return array<string, mixed>
      */

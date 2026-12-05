@@ -2,6 +2,7 @@
 
 namespace App\Services\Shows;
 
+use App\Support\MediaType;
 use App\Support\TmdbImage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -25,6 +26,19 @@ class TmdbClient
     private const MAX_SEASONS_PER_FETCH = 75;
 
     /**
+     * TMDB caps `append_to_response` at 20 entries, so seasons folded into a
+     * /tv/{id} request go out in chunks of this many.
+     */
+    private const MAX_APPEND = 20;
+
+    /**
+     * How many titles the bulk refreshes (refreshShows()/movies()) send at once.
+     * Concurrent, but bounded — a whole tracked library fired at once would
+     * trip TMDB's rate limit (roughly 50 requests/second per IP).
+     */
+    private const POOL_SIZE = 10;
+
+    /**
      * TMDB `append_to_response` sections a full show/movie detail fetch pulls in
      * beyond the base payload. Cast/trailer data barely changes once a title's
      * released, so the daily refresh jobs (which already re-fetch show()/movie()
@@ -37,8 +51,9 @@ class TmdbClient
      * Shape version of what show()/movie() return. Callers that cache those
      * payloads put it in their key, so bump it when a mapper gains a field —
      * otherwise entries cached before the deploy keep serving without it.
+     * v3: first_air_date/release_date became the normalised `date` key.
      */
-    private const PAYLOAD_VERSION = 2;
+    private const PAYLOAD_VERSION = 3;
 
     /** How long a cachedDetails() payload is reused before re-hitting TMDB. */
     private const DETAIL_CACHE_TTL_HOURS = 6;
@@ -69,12 +84,101 @@ class TmdbClient
      */
     public function show(string $id, array $append = self::DETAIL_APPEND, bool $strict = false): ?array
     {
-        $data = $this->detail("/tv/{$id}", [...$append, 'external_ids'], 'show', $strict);
+        $data = $this->detail(MediaType::Show, $id, [...$append, 'external_ids'], $strict);
 
-        if ($data === null) {
-            return null;
+        return $data === null ? null : $this->mapShow($data);
+    }
+
+    /** @param  array<int, string>  $append  See show()'s docblock — same rationale applies to movies. */
+    public function movie(string $id, array $append = self::DETAIL_APPEND, bool $strict = false): ?array
+    {
+        $data = $this->detail(MediaType::Movie, $id, $append, $strict);
+
+        return $data === null ? null : $this->mapMovie($data);
+    }
+
+    /**
+     * movie() for many ids at once, for the daily refresh: concurrent in
+     * batches of POOL_SIZE rather than one request after another.
+     *
+     * @param  array<int, string>  $ids
+     * @param  array<int, string>  $append
+     * @return array<string, ?array> movie() payloads keyed by id; null where the fetch failed.
+     */
+    public function movies(array $ids, array $append = []): array
+    {
+        $results = [];
+
+        foreach (array_chunk(array_values(array_unique($ids)), self::POOL_SIZE) as $chunk) {
+            $responses = Http::pool(fn (Pool $pool) => array_map(
+                fn (string $id) => $this->pooledClient($pool, $id)->get("/movie/{$id}", $this->params($append)),
+                $chunk,
+            ));
+
+            foreach ($chunk as $id) {
+                $data = $this->pooledJson($responses[$id] ?? null, 'TMDB movie lookup failed', ['id' => $id]);
+                $results[$id] = $data === null ? null : $this->mapMovie($data);
+            }
         }
 
+        return $results;
+    }
+
+    /**
+     * The daily show refresh in as few requests as TMDB allows: one
+     * /tv/{id} per show with the highest season already stored folded in via
+     * append_to_response, sent concurrently in batches of POOL_SIZE. Seasons
+     * below that one are skipped — their episodes don't change once a later
+     * season exists. Only a show that gained seasons since the last sync needs
+     * a follow-up request (see episodes()).
+     *
+     * @param  array<string, int>  $fromSeasons  TMDB id => highest season stored locally (0 for none yet).
+     * @return array<string, ?array{details: array, episodes: array<int, array{season: int, episode_number: int, title: ?string, air_date: ?string, external_id: string}>}> Keyed by id; null where the detail fetch failed.
+     */
+    public function refreshShows(array $fromSeasons): array
+    {
+        $results = [];
+
+        foreach (array_chunk($fromSeasons, self::POOL_SIZE, preserve_keys: true) as $chunk) {
+            $responses = Http::pool(fn (Pool $pool) => collect($chunk)
+                ->map(fn (int $from, string|int $id) => $this->pooledClient($pool, (string) $id)->get(
+                    "/tv/{$id}",
+                    $this->params(['external_ids', ...($from > 0 ? ["season/{$from}"] : [])]),
+                ))
+                ->values()
+                ->all());
+
+            foreach ($chunk as $id => $from) {
+                $id = (string) $id;
+                $data = $this->pooledJson($responses[$id] ?? null, 'TMDB show lookup failed', ['id' => $id]);
+
+                if ($data === null) {
+                    $results[$id] = null;
+
+                    continue;
+                }
+
+                $details = $this->mapShow($data);
+                $seasons = (int) $details['number_of_seasons'];
+                $episodes = $from > 0 ? $this->seasonEpisodes($id, $from, $data) : [];
+
+                // New seasons since the last sync — rare, so one more request
+                // for just this show rather than speculatively asking for
+                // seasons that may not exist on every show.
+                if ($seasons > $from) {
+                    $episodes = [...$episodes, ...$this->episodes($id, $seasons, $from + 1)];
+                }
+
+                $results[$id] = ['details' => $details, 'episodes' => $episodes];
+            }
+        }
+
+        return $results;
+    }
+
+    /** @return array<string, mixed> */
+    private function mapShow(array $data): array
+    {
         return [
             'id' => (string) ($data['id'] ?? ''),
             'title' => $data['name'] ?? '',
@@ -84,10 +188,50 @@ class TmdbClient
             'status' => $data['status'] ?? null,
             'vote_average' => $data['vote_average'] ?? null,
             'genres' => collect($data['genres'] ?? [])->pluck('name')->all(),
-            'first_air_date' => ($data['first_air_date'] ?? null) ?: null,
+            'date' => $this->date($data, MediaType::Show),
             'imdb_id' => ($data['external_ids']['imdb_id'] ?? null) ?: null,
             ...$this->mapExtras($data),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function mapMovie(array $data): array
+    {
+        return [
+            'id' => (string) ($data['id'] ?? ''),
+            'title' => $data['title'] ?? '',
+            'poster_path' => $data['poster_path'] ?? null,
+            'overview' => ($data['overview'] ?? null) ?: null,
+            'status' => $data['status'] ?? null,
+            'vote_average' => $data['vote_average'] ?? null,
+            'genres' => collect($data['genres'] ?? [])->pluck('name')->all(),
+            'date' => $this->date($data, MediaType::Movie),
+            'imdb_id' => ($data['imdb_id'] ?? null) ?: null,
+            ...$this->mapExtras($data),
+        ];
+    }
+
+    /**
+     * show()/movie() with the default append, reused for a few hours — for
+     * previews of titles that aren't stored locally. The key carries
+     * PAYLOAD_VERSION so a deploy that adds a field doesn't keep serving
+     * entries cached without it. Misses (null) are not cached by Cache::remember.
+     *
+     * Tracking a title reads it through here too, so tracking straight from a
+     * catalog preview reuses the payload the preview just fetched.
+     *
+     * @param  bool  $strict  See show() — only affects a cache miss.
+     */
+    public function cachedDetails(MediaType $type, string $id, bool $strict = false): ?array
+    {
+        return Cache::remember(
+            'catalog:v'.self::PAYLOAD_VERSION.":{$type->value}:{$id}",
+            now()->addHours(self::DETAIL_CACHE_TTL_HOURS),
+            fn () => match ($type) {
+                MediaType::Show => $this->show($id, strict: $strict),
+                MediaType::Movie => $this->movie($id, strict: $strict),
+            }
+        );
     }
 
     /**
@@ -115,7 +259,7 @@ class TmdbClient
 
         return collect($response->json('results', []))
             ->filter(fn (array $result) => in_array($result['media_type'] ?? null, ['tv', 'movie'], true))
-            ->map(fn (array $result) => $this->mapResult($result, $result['media_type'] === 'movie' ? 'movie' : 'show'))
+            ->map(fn (array $result) => $this->mapResult($result, MediaType::fromTmdb($result['media_type'])))
             ->values()
             ->all();
     }
@@ -130,7 +274,7 @@ class TmdbClient
      * failure the same as a real empty result would silently blank out that
      * seed's recommendations for the full 12h TTL over one blip.
      *
-     * @param  array<int, array{type: string, id: string}>  $seeds
+     * @param  array<int, array{type: MediaType, id: string}>  $seeds
      * @return array<int, ?array<int, array{type: string, id: string, title: string, poster_path: ?string, poster_url: ?string, date: ?string, overview: ?string, vote_average: ?float, genres: array<int, string>}>> Results per seed, in $seeds order; null where the fetch failed.
      */
     public function recommendations(array $seeds): array
@@ -140,7 +284,7 @@ class TmdbClient
         }
 
         $responses = Http::pool(fn ($pool) => collect($seeds)
-            ->map(fn (array $seed) => $this->pooledClient($pool)->get($this->recommendationsPath($seed)))
+            ->map(fn (array $seed) => $this->pooledClient($pool)->get("/{$seed['type']->tmdbPath()}/{$seed['id']}/recommendations"))
             ->all());
 
         return collect($seeds)
@@ -148,7 +292,7 @@ class TmdbClient
                 $response = $responses[$index] ?? null;
 
                 if (! $response instanceof Response || $response->failed()) {
-                    Log::warning('TMDB recommendations failed', ['seed' => $seed]);
+                    Log::warning('TMDB recommendations failed', ['type' => $seed['type']->value, 'id' => $seed['id']]);
 
                     return null;
                 }
@@ -161,12 +305,98 @@ class TmdbClient
             ->all();
     }
 
-    /** @param  array{type: string, id: string}  $seed */
-    private function recommendationsPath(array $seed): string
+    /**
+     * Episodes for seasons $fromSeason through $numberOfSeasons. Seasons ride
+     * on /tv/{id}'s append_to_response, MAX_APPEND to a request, so most shows
+     * cost one request however many seasons they have; the chunks of a longer
+     * show go out concurrently. Capped since $numberOfSeasons is TMDB-supplied
+     * data, not a value this app controls.
+     *
+     * @param  ?int  $numberOfSeasons  Pass when already known, to avoid a redundant show() call.
+     * @return array<int, array{season: int, episode_number: int, title: ?string, air_date: ?string, external_id: string}>
+     */
+    public function episodes(string $id, ?int $numberOfSeasons = null, int $fromSeason = 1): array
     {
-        return $seed['type'] === 'movie'
-            ? "/movie/{$seed['id']}/recommendations"
-            : "/tv/{$seed['id']}/recommendations";
+        if ($numberOfSeasons === null) {
+            $show = $this->show($id, append: []);
+
+            if (! $show) {
+                return [];
+            }
+
+            $numberOfSeasons = $show['number_of_seasons'];
+        }
+
+        $last = min($numberOfSeasons, self::MAX_SEASONS_PER_FETCH);
+        $fromSeason = max(1, $fromSeason);
+
+        if ($last < $fromSeason) {
+            return [];
+        }
+
+        $chunks = array_chunk(range($fromSeason, $last), self::MAX_APPEND);
+        $responses = Http::pool(fn (Pool $pool) => array_map(
+            fn (array $seasons) => $this->pooledClient($pool)->get(
+                "/tv/{$id}",
+                $this->params(array_map(fn (int $season) => "season/{$season}", $seasons)),
+            ),
+            $chunks,
+        ));
+
+        $episodes = [];
+
+        foreach ($chunks as $index => $seasons) {
+            $data = $this->pooledJson($responses[$index] ?? null, 'TMDB season fetch failed', ['show' => $id, 'seasons' => $seasons]);
+
+            if ($data === null) {
+                continue;
+            }
+
+            foreach ($seasons as $season) {
+                $episodes = [...$episodes, ...$this->seasonEpisodes($id, $season, $data)];
+            }
+        }
+
+        return $episodes;
+    }
+
+    /**
+     * One season's episodes off a /tv/{id} payload that appended `season/{n}`.
+     * TMDB leaves the key out for a season it can't serve.
+     *
+     * @return array<int, array{season: int, episode_number: int, title: ?string, air_date: ?string, external_id: string}>
+     */
+    private function seasonEpisodes(string $id, int $season, array $data): array
+    {
+        if (! isset($data["season/{$season}"])) {
+            Log::warning('TMDB season missing from response', ['show' => $id, 'season' => $season]);
+
+            return [];
+        }
+
+        return array_map(fn (array $episode) => [
+            'season' => $season,
+            'episode_number' => $episode['episode_number'],
+            'title' => $episode['name'] ?? null,
+            'air_date' => ($episode['air_date'] ?? null) ?: null,
+            'external_id' => (string) $episode['id'],
+        ], $data["season/{$season}"]['episodes'] ?? []);
+    }
+
+    /**
+     * The JSON body of a pooled response, or null (logged) when it failed —
+     * a pool hands back the ConnectionException itself for a request that
+     * couldn't connect, rather than throwing it.
+     */
+    private function pooledJson(mixed $response, string $message, array $context): ?array
+    {
+        if (! $response instanceof Response || $response->failed()) {
+            Log::warning($message, [...$context, 'status' => $response instanceof Response ? $response->status() : null]);
+
+            return null;
+        }
+
+        return $response->json();
     }
 
     private static function imdbCacheKey(int $personId): string
@@ -182,61 +412,20 @@ class TmdbClient
      *
      * @return array{type: string, id: string, title: string, poster_path: ?string, poster_url: ?string, date: ?string, overview: ?string, vote_average: ?float, genres: array<int, string>}
      */
-    private function mapResult(array $result, string $type): array
+    private function mapResult(array $result, MediaType $type): array
     {
-        $isMovie = $type === 'movie';
         $posterPath = $result['poster_path'] ?? null;
 
         return [
-            'type' => $type,
+            'type' => $type->value,
             'id' => (string) $result['id'],
-            'title' => $result[$isMovie ? 'title' : 'name'] ?? '',
+            'title' => $result[$type->titleKey()] ?? '',
             'poster_path' => $posterPath,
             'poster_url' => TmdbImage::url($posterPath),
-            'date' => ($result[$isMovie ? 'release_date' : 'first_air_date'] ?? null) ?: null,
+            'date' => $this->date($result, $type),
             'overview' => ($result['overview'] ?? null) ?: null,
             'vote_average' => $result['vote_average'] ?? null,
             'genres' => [],
-        ];
-    }
-
-    /**
-     * show()/movie() with the default append, reused for a few hours — for
-     * previews of titles that aren't stored locally. The key carries
-     * PAYLOAD_VERSION so a deploy that adds a field doesn't keep serving
-     * entries cached without it. Misses (null) are not cached by Cache::remember.
-     *
-     * @param  'show'|'movie'  $type
-     */
-    public function cachedDetails(string $type, string $id): ?array
-    {
-        return Cache::remember(
-            'catalog:v'.self::PAYLOAD_VERSION.":{$type}:{$id}",
-            now()->addHours(self::DETAIL_CACHE_TTL_HOURS),
-            fn () => $type === 'movie' ? $this->movie($id) : $this->show($id)
-        );
-    }
-
-    /** @param  array<int, string>  $append  See show()'s docblock — same rationale applies to movies. */
-    public function movie(string $id, array $append = self::DETAIL_APPEND, bool $strict = false): ?array
-    {
-        $data = $this->detail("/movie/{$id}", $append, 'movie', $strict);
-
-        if ($data === null) {
-            return null;
-        }
-
-        return [
-            'id' => (string) ($data['id'] ?? ''),
-            'title' => $data['title'] ?? '',
-            'poster_path' => $data['poster_path'] ?? null,
-            'overview' => ($data['overview'] ?? null) ?: null,
-            'status' => $data['status'] ?? null,
-            'vote_average' => $data['vote_average'] ?? null,
-            'genres' => collect($data['genres'] ?? [])->pluck('name')->all(),
-            'release_date' => ($data['release_date'] ?? null) ?: null,
-            'imdb_id' => ($data['imdb_id'] ?? null) ?: null,
-            ...$this->mapExtras($data),
         ];
     }
 
@@ -247,14 +436,15 @@ class TmdbClient
      * restated per title type.
      *
      * @param  array<int, string>  $append
-     * @param  string  $type  Only used to label the log line.
      */
-    private function detail(string $path, array $append, string $type, bool $strict): ?array
+    private function detail(MediaType $type, string $id, array $append, bool $strict): ?array
     {
+        $path = "/{$type->tmdbPath()}/{$id}";
+
         try {
             $response = $this->request()->get($path, $this->params($append));
         } catch (ConnectionException $e) {
-            Log::warning("TMDB {$type} lookup failed to connect", ['path' => $path, 'message' => $e->getMessage()]);
+            Log::warning("TMDB {$type->value} lookup failed to connect", ['path' => $path, 'message' => $e->getMessage()]);
 
             if ($strict) {
                 throw new TmdbUnavailableException('TMDB could not be reached.', previous: $e);
@@ -264,7 +454,7 @@ class TmdbClient
         }
 
         if ($response->failed()) {
-            Log::warning("TMDB {$type} lookup failed", ['path' => $path, 'status' => $response->status()]);
+            Log::warning("TMDB {$type->value} lookup failed", ['path' => $path, 'status' => $response->status()]);
 
             if ($strict && ($response->serverError() || $response->status() === 429)) {
                 throw new TmdbUnavailableException("TMDB answered {$response->status()}.");
@@ -274,6 +464,12 @@ class TmdbClient
         }
 
         return $response->json();
+    }
+
+    /** The type's release date off a TMDB payload, normalised to `date` (TMDB sends '' for unknown). */
+    private function date(array $data, MediaType $type): ?string
+    {
+        return ($data[$type->dateKey()] ?? null) ?: null;
     }
 
     /**
@@ -319,8 +515,8 @@ class TmdbClient
      * IMDB person ids for a batch of TMDB person ids, fetched concurrently (one
      * request per not-yet-cached cast member) via TMDB's `/person/{id}/external_ids`
      * — credits don't carry an IMDB id directly. Only ever reached alongside a
-     * DETAIL_APPEND fetch (first track, an on-demand catalog preview, or the
-     * cast/trailer backfill command), never the daily refresh jobs.
+     * DETAIL_APPEND fetch (first track or an on-demand catalog preview), never
+     * the daily refresh jobs.
      *
      * A credits entry can arrive without a person id; there's nothing to look up
      * for one, but it still occupies its slot in the returned list so the result
@@ -415,59 +611,6 @@ class TmdbClient
         $video = $trailers->firstWhere('official', true) ?? $trailers->first() ?? $youtube->first();
 
         return $video['key'] ?? null;
-    }
-
-    /**
-     * @param  ?int  $numberOfSeasons  Pass when already known, to avoid a redundant show() call.
-     */
-    public function episodes(string $id, ?int $numberOfSeasons = null): array
-    {
-        if ($numberOfSeasons === null) {
-            $show = $this->show($id, append: []);
-
-            if (! $show) {
-                return [];
-            }
-
-            $numberOfSeasons = $show['number_of_seasons'];
-        }
-
-        if ($numberOfSeasons < 1) {
-            return [];
-        }
-
-        // Seasons are independent requests, so fetch them concurrently instead of
-        // one at a time — a long-running show can have 15+ seasons, and this runs
-        // for every tracked show in the daily refresh job. Capped since
-        // $numberOfSeasons is TMDB-supplied data, not a value this app controls.
-        $seasons = range(1, min($numberOfSeasons, self::MAX_SEASONS_PER_FETCH));
-        $responses = Http::pool(fn ($pool) => collect($seasons)
-            ->map(fn (int $season) => $this->pooledClient($pool, $season)->get("/tv/{$id}/season/{$season}"))
-            ->all());
-
-        $episodes = [];
-
-        foreach ($seasons as $season) {
-            $response = $responses[$season] ?? null;
-
-            if (! $response instanceof Response || $response->failed()) {
-                Log::warning('TMDB season fetch failed', ['show' => $id, 'season' => $season, 'status' => $response instanceof Response ? $response->status() : null]);
-
-                continue;
-            }
-
-            foreach ($response->json('episodes', []) as $episode) {
-                $episodes[] = [
-                    'season' => $season,
-                    'episode_number' => $episode['episode_number'],
-                    'title' => $episode['name'] ?? null,
-                    'air_date' => $episode['air_date'] ?: null,
-                    'external_id' => (string) $episode['id'],
-                ];
-            }
-        }
-
-        return $episodes;
     }
 
     /**

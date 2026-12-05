@@ -4,6 +4,7 @@ namespace Tests\Unit\Services;
 
 use App\Services\Shows\TmdbClient;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -56,7 +57,7 @@ class TmdbClientTest extends TestCase
             'status' => 'Ended',
             'vote_average' => 8.9,
             'genres' => ['Drama', 'Crime'],
-            'first_air_date' => '2008-01-20',
+            'date' => '2008-01-20',
             'imdb_id' => 'tt0903747',
             'cast' => [
                 // No person id in the credits above, so there's nothing to look
@@ -165,7 +166,7 @@ class TmdbClientTest extends TestCase
             'status' => 'Released',
             'vote_average' => 8.7,
             'genres' => ['Action'],
-            'release_date' => '1999-03-31',
+            'date' => '1999-03-31',
             'imdb_id' => 'tt0133093',
             'cast' => [
                 ['name' => 'Keanu Reeves', 'character' => 'Neo', 'profile_path' => '/reeves.jpg', 'imdb_id' => null],
@@ -234,41 +235,55 @@ class TmdbClientTest extends TestCase
         $this->assertNull($this->client->movie('missing'));
     }
 
-    public function test_episodes_fetches_every_season_concurrently(): void
+    public function test_episodes_folds_every_season_into_one_request(): void
     {
-        Http::fake([
-            'api.themoviedb.org/3/tv/1396/season/1*' => Http::response([
-                'episodes' => [
-                    ['episode_number' => 1, 'name' => 'Pilot', 'air_date' => '2008-01-20', 'id' => 111],
-                ],
-            ]),
-            'api.themoviedb.org/3/tv/1396/season/2*' => Http::response([
-                'episodes' => [
-                    ['episode_number' => 1, 'name' => 'Seven Thirty-Seven', 'air_date' => '2009-03-08', 'id' => 222],
-                ],
-            ]),
-        ]);
+        $this->fakeShowEndpoint();
 
         $episodes = $this->client->episodes('1396', 2);
 
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/tv/1396?')
+            && $request['append_to_response'] === 'season/1,season/2');
         $this->assertCount(2, $episodes);
-        $this->assertSame(['season' => 1, 'episode_number' => 1, 'title' => 'Pilot', 'air_date' => '2008-01-20', 'external_id' => '111'], $episodes[0]);
-        $this->assertSame(['season' => 2, 'episode_number' => 1, 'title' => 'Seven Thirty-Seven', 'air_date' => '2009-03-08', 'external_id' => '222'], $episodes[1]);
+        $this->assertSame(['season' => 1, 'episode_number' => 1, 'title' => 'S1E1', 'air_date' => '2008-01-20', 'external_id' => '1001'], $episodes[0]);
+        $this->assertSame(2, $episodes[1]['season']);
+    }
+
+    public function test_episodes_chunks_seasons_beyond_the_append_to_response_limit(): void
+    {
+        $this->fakeShowEndpoint();
+
+        $episodes = $this->client->episodes('1396', 25);
+
+        Http::assertSentCount(2);
+        $appends = collect(Http::recorded())->map(fn (array $pair) => explode(',', $pair[0]['append_to_response']));
+        $this->assertSame([20, 5], $appends->map(fn (array $seasons) => count($seasons))->sort()->reverse()->values()->all());
+        $this->assertSame(range(1, 25), collect($episodes)->pluck('season')->all());
+    }
+
+    public function test_episodes_starts_at_the_given_season(): void
+    {
+        $this->fakeShowEndpoint();
+
+        $episodes = $this->client->episodes('1396', 5, fromSeason: 4);
+
+        Http::assertSent(fn (Request $request) => $request['append_to_response'] === 'season/4,season/5');
+        $this->assertSame([4, 5], collect($episodes)->pluck('season')->all());
     }
 
     public function test_episodes_returns_empty_array_for_a_show_with_no_seasons(): void
     {
+        Http::fake();
+
         $this->assertSame([], $this->client->episodes('1396', 0));
+        Http::assertNothingSent();
     }
 
-    public function test_episodes_skips_seasons_that_fail_to_load(): void
+    public function test_episodes_skips_seasons_missing_from_the_response(): void
     {
         Http::fake([
-            'api.themoviedb.org/3/tv/1396/season/1*' => Http::response(null, 500),
-            'api.themoviedb.org/3/tv/1396/season/2*' => Http::response([
-                'episodes' => [
-                    ['episode_number' => 1, 'name' => 'Seven Thirty-Seven', 'air_date' => '2009-03-08', 'id' => 222],
-                ],
+            'api.themoviedb.org/3/tv/1396*' => Http::response([
+                'season/2' => ['episodes' => [['episode_number' => 1, 'name' => 'Seven Thirty-Seven', 'air_date' => '2009-03-08', 'id' => 222]]],
             ]),
         ]);
 
@@ -278,27 +293,116 @@ class TmdbClientTest extends TestCase
         $this->assertSame(2, $episodes[0]['season']);
     }
 
+    public function test_episodes_skips_a_failed_request(): void
+    {
+        Http::fake(['api.themoviedb.org/3/tv/1396*' => Http::response(null, 500)]);
+
+        $this->assertSame([], $this->client->episodes('1396', 2));
+    }
+
     public function test_episodes_looks_up_season_count_when_not_provided(): void
     {
-        // More specific pattern first: Http::fake() matches in order, and the
-        // plain tv/1396 pattern would otherwise also swallow the season request.
-        Http::fake([
-            'api.themoviedb.org/3/tv/1396/season/1*' => Http::response([
-                'episodes' => [
-                    ['episode_number' => 1, 'name' => 'Pilot', 'air_date' => '2008-01-20', 'id' => 111],
-                ],
-            ]),
-            'api.themoviedb.org/3/tv/1396*' => Http::response([
-                'id' => 1396,
-                'name' => 'Breaking Bad',
-                'overview' => 'A chemistry teacher...',
-                'number_of_seasons' => 1,
-                'first_air_date' => '2008-01-20',
-            ]),
-        ]);
+        $this->fakeShowEndpoint(seasons: 1);
 
         $episodes = $this->client->episodes('1396');
 
         $this->assertCount(1, $episodes);
+    }
+
+    public function test_refresh_shows_folds_details_and_the_highest_stored_season_into_one_request(): void
+    {
+        $this->fakeShowEndpoint(seasons: 3);
+
+        $results = $this->client->refreshShows(['1396' => 3]);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request['append_to_response'] === 'external_ids,season/3');
+        $this->assertSame('Show 1396', $results['1396']['details']['title']);
+        $this->assertSame([3], collect($results['1396']['episodes'])->pluck('season')->all());
+    }
+
+    public function test_refresh_shows_fetches_seasons_added_since_the_last_sync(): void
+    {
+        $this->fakeShowEndpoint(seasons: 5);
+
+        $results = $this->client->refreshShows(['1396' => 3]);
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request) => $request['append_to_response'] === 'season/4,season/5');
+        $this->assertSame([3, 4, 5], collect($results['1396']['episodes'])->pluck('season')->all());
+    }
+
+    public function test_refresh_shows_fetches_every_season_for_a_show_with_none_stored(): void
+    {
+        $this->fakeShowEndpoint(seasons: 2);
+
+        $results = $this->client->refreshShows(['1396' => 0]);
+
+        Http::assertSent(fn (Request $request) => $request['append_to_response'] === 'external_ids');
+        Http::assertSent(fn (Request $request) => $request['append_to_response'] === 'season/1,season/2');
+        $this->assertSame([1, 2], collect($results['1396']['episodes'])->pluck('season')->all());
+    }
+
+    public function test_refresh_shows_pools_every_show_and_reports_failures_as_null(): void
+    {
+        $this->fakeShowEndpoint(seasons: 1, failing: ['13']);
+
+        $ids = array_map('strval', range(1, 13));
+        $results = $this->client->refreshShows(array_fill_keys($ids, 1));
+
+        // One request per show, nothing per season — 13 shows span two pool batches.
+        Http::assertSentCount(13);
+        $this->assertNull($results['13']);
+        $this->assertSame('Show 12', $results['12']['details']['title']);
+        $this->assertCount(13, $results);
+    }
+
+    public function test_movies_fetches_each_movie_once_without_cast_or_trailer_and_nulls_failures(): void
+    {
+        Http::fake([
+            'api.themoviedb.org/3/movie/404*' => Http::response(null, 404),
+            'api.themoviedb.org/3/movie/*' => fn (Request $request) => Http::response([
+                'id' => (int) basename(parse_url($request->url(), PHP_URL_PATH)),
+                'title' => 'A Movie',
+                'release_date' => '1999-03-31',
+            ]),
+        ]);
+
+        $results = $this->client->movies(['603', '604', '404']);
+
+        Http::assertSentCount(3);
+        Http::assertNotSent(fn (Request $request) => isset($request['append_to_response']));
+        $this->assertSame('604', $results['604']['id']);
+        $this->assertSame('1999-03-31', $results['603']['date']);
+        $this->assertNull($results['404']);
+    }
+
+    /**
+     * /tv/{id} answering like TMDB: the show's details plus whichever
+     * `season/N` sections were asked for (up to $seasons), one episode each.
+     *
+     * @param  array<int, string>  $failing  Show ids that answer 500.
+     */
+    private function fakeShowEndpoint(int $seasons = 25, array $failing = []): void
+    {
+        Http::fake(['api.themoviedb.org/3/tv/*' => function (Request $request) use ($seasons, $failing) {
+            $id = basename(parse_url($request->url(), PHP_URL_PATH));
+
+            if (in_array($id, $failing, true)) {
+                return Http::response(null, 500);
+            }
+
+            $payload = ['id' => (int) $id, 'name' => "Show {$id}", 'number_of_seasons' => $seasons, 'first_air_date' => '2008-01-20'];
+
+            foreach (explode(',', $request['append_to_response'] ?? '') as $section) {
+                if (preg_match('#^season/(\d+)$#', $section, $match) && (int) $match[1] <= $seasons) {
+                    $payload[$section] = ['episodes' => [
+                        ['episode_number' => 1, 'name' => "S{$match[1]}E1", 'air_date' => '2008-01-20', 'id' => 1000 + (int) $match[1]],
+                    ]];
+                }
+            }
+
+            return Http::response($payload);
+        }]);
     }
 }

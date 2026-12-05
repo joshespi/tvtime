@@ -67,19 +67,13 @@ The stack runs two extra containers next to `app`:
 - `scheduler` (`schedule:work`) fires the daily jobs, both at **06:00
   America/Denver** (the app timezone stays UTC):
   - `app:check-new-episodes` refreshes tracked shows and notifies about episodes airing today.
+    Ended or canceled shows already synced after their last episode are only rechecked monthly.
   - `app:check-movie-releases` refreshes tracked movies and notifies about releases today.
+    Movies more than 30 days from release are only refreshed weekly.
   - `app:send-heartbeat` emails `HEARTBEAT_EMAIL` a link, weekly (Mondays) or
     monthly (the 1st) per `HEARTBEAT_FREQUENCY`, so the mail account isn't
     deactivated for inactivity. Off when `HEARTBEAT_EMAIL` is blank.
 - `queue` (`queue:work`) delivers the mail and push notifications.
-
-There is also a one-off command, `app:backfill-cast-trailer`, which fills
-cast, trailer and IMDb ids for titles tracked before those columns existed
-(including paused/dropped shows the daily refresh skips):
-
-```bash
-docker compose exec app php artisan app:backfill-cast-trailer
-```
 
 ## Deploying
 

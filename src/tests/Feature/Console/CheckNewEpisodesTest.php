@@ -7,6 +7,7 @@ use App\Models\NotificationSent;
 use App\Models\Show;
 use App\Models\User;
 use App\Notifications\NewEpisodeAired;
+use App\Support\TrackingStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -118,5 +119,56 @@ class CheckNewEpisodesTest extends TestCase
         Http::fake(['api.themoviedb.org/3/tv/*' => Http::response(null, 500)]);
 
         $this->artisan('app:check-new-episodes')->assertSuccessful();
+    }
+
+    public function test_a_finished_show_with_an_episode_airing_today_goes_back_to_watching(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $show = Show::factory()->create(['tmdb_id' => '1396']);
+        $userShow = $this->trackShow($user, $show, ['status' => 'finished']);
+        Episode::factory()->create(['show_id' => $show->id, 'air_date' => today()]);
+
+        $this->fakeTmdbShowRefresh('1396');
+
+        $this->artisan('app:check-new-episodes')->assertSuccessful();
+
+        $this->assertSame(TrackingStatus::Watching, $userShow->fresh()->status);
+    }
+
+    public function test_finished_status_is_only_rechecked_for_shows_with_something_airing_today(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $show = Show::factory()->create(['tmdb_id' => '1396']);
+        $userShow = $this->trackShow($user, $show, ['status' => 'finished']);
+        // Unwatched, but it aired yesterday — today's run leaves the status be.
+        Episode::factory()->create(['show_id' => $show->id, 'air_date' => today()->subDay()]);
+
+        $this->fakeTmdbShowRefresh('1396');
+
+        $this->artisan('app:check-new-episodes')->assertSuccessful();
+
+        $this->assertSame(TrackingStatus::Finished, $userShow->fresh()->status);
+    }
+
+    public function test_skips_the_tmdb_fetch_for_an_ended_show_synced_after_its_last_episode(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $show = Show::factory()->create(['tmdb_id' => '1396', 'status' => 'Ended', 'synced_at' => now()->subDay()]);
+        $this->trackShow($user, $show, ['status' => 'watching']);
+        Episode::factory()->create(['show_id' => $show->id, 'air_date' => today()->subMonth()]);
+
+        Http::fake();
+
+        $this->artisan('app:check-new-episodes')
+            ->expectsOutputToContain('skipped 1 settled')
+            ->assertSuccessful();
+
+        Http::assertNothingSent();
     }
 }

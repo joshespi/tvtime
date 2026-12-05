@@ -121,4 +121,21 @@ class CheckMovieReleasesTest extends TestCase
 
         $this->artisan('app:check-movie-releases')->assertSuccessful();
     }
+
+    public function test_skips_the_tmdb_fetch_for_a_movie_far_from_release_and_recently_synced(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $movie = Movie::factory()->create(['tmdb_id' => '603', 'release_date' => '1999-03-31', 'synced_at' => now()->subDays(2)]);
+        $this->trackMovie($user, $movie);
+
+        Http::fake();
+
+        $this->artisan('app:check-movie-releases')
+            ->expectsOutputToContain('skipped 1 not due')
+            ->assertSuccessful();
+
+        Http::assertNothingSent();
+    }
 }

@@ -4,8 +4,11 @@ namespace Tests\Unit\Services;
 
 use App\Models\Movie;
 use App\Services\Movies\MovieSyncService;
+use App\Services\Shows\TmdbClient;
 use App\Services\TitleNotFoundException;
+use App\Support\MediaType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\FakesTmdb;
 use Tests\TestCase;
@@ -102,5 +105,64 @@ class MovieSyncServiceTest extends TestCase
 
         $this->assertSame('stale overview', $movie->fresh()->overview);
         $this->assertNull($movie->fresh()->synced_at);
+    }
+
+    public function test_a_movie_is_due_near_its_release_without_a_date_or_when_stale(): void
+    {
+        $this->assertTrue($this->service->isDue(Movie::factory()->make(['release_date' => null, 'synced_at' => now()])));
+        $this->assertTrue($this->service->isDue(Movie::factory()->make(['release_date' => today()->addDays(30), 'synced_at' => now()])));
+        $this->assertTrue($this->service->isDue(Movie::factory()->make(['release_date' => today()->subDays(30), 'synced_at' => now()])));
+        $this->assertTrue($this->service->isDue(Movie::factory()->make(['release_date' => '1999-03-31', 'synced_at' => now()->subDays(8)])));
+        $this->assertTrue($this->service->isDue(Movie::factory()->make(['release_date' => '1999-03-31', 'synced_at' => null])));
+
+        $this->assertFalse($this->service->isDue(Movie::factory()->make(['release_date' => '1999-03-31', 'synced_at' => now()->subDays(6)])));
+        $this->assertFalse($this->service->isDue(Movie::factory()->make(['release_date' => today()->addDays(31), 'synced_at' => now()->subDay()])));
+    }
+
+    public function test_refresh_all_skips_movies_that_are_not_due_and_pools_the_rest(): void
+    {
+        $old = Movie::factory()->create(['tmdb_id' => '603', 'release_date' => '1999-03-31', 'synced_at' => now()->subDay()]);
+        $soon = Movie::factory()->create(['tmdb_id' => '604', 'release_date' => today()->addWeek(), 'synced_at' => now()->subDay()]);
+        $undated = Movie::factory()->create(['tmdb_id' => '605', 'release_date' => null, 'synced_at' => now()->subDay()]);
+
+        Http::fake(['api.themoviedb.org/3/movie/*' => Http::response(['title' => 'Fresh title'])]);
+
+        $counts = $this->service->refreshAll(Movie::query()->get());
+
+        $this->assertSame(['skipped' => 1, 'refreshed' => 2, 'failed' => 0], $counts);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/movie/603'));
+        $this->assertSame('Fresh title', $soon->fresh()->title);
+        $this->assertSame('Fresh title', $undated->fresh()->title);
+        $this->assertNotSame('Fresh title', $old->fresh()->title);
+    }
+
+    public function test_store_reuses_a_freshly_synced_catalog_row(): void
+    {
+        $movie = Movie::factory()->create(['tmdb_id' => '603', 'synced_at' => now()->subHour(), 'cast' => []]);
+
+        Http::fake();
+
+        $this->assertTrue($this->service->store('603')->is($movie));
+        Http::assertNothingSent();
+    }
+
+    public function test_store_refetches_a_row_never_stored_with_cast(): void
+    {
+        Movie::factory()->create(['tmdb_id' => '603', 'title' => 'Old title', 'synced_at' => now(), 'cast' => null]);
+
+        $this->fakeTmdbMovie();
+
+        $this->assertSame('The Matrix', $this->service->store('603')->title);
+    }
+
+    public function test_store_reuses_the_cached_catalog_preview_payload(): void
+    {
+        $this->fakeTmdbMovie();
+
+        app(TmdbClient::class)->cachedDetails(MediaType::Movie, '603');
+        $this->service->store('603');
+
+        Http::assertSentCount(1);
     }
 }

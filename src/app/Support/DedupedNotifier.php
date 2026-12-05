@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\NotificationSent;
 use App\Models\User;
+use App\Notifications\Concerns\TracksNotificationSubject;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notification;
@@ -70,9 +71,9 @@ class DedupedNotifier
     public static function notifyOnce(
         Collection $alreadySent,
         User $user,
-        Notification $notification,
-        Model $subject,
+        Notification&TracksNotificationSubject $notification,
     ): bool {
+        $subject = $notification->subject();
         $key = self::key($user->getKey(), $subject->getMorphClass(), $subject->getKey());
 
         if ($alreadySent->has($key)) {

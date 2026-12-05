@@ -19,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
         // One instance per request/command run, not one per injection — lets
         // TmdbClient::$imdbIdCache actually dedupe cast lookups across every
         // service that resolves it in the same run (e.g. both ShowSyncService
-        // and MovieSyncService during BackfillCastAndTrailer). Safe as a
+        // and MovieSyncService in one request). Safe as a
         // singleton because this app runs on php-fpm, not Octane — nothing
         // persists across requests.
         $this->app->singleton(TmdbClient::class);

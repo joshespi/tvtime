@@ -32,23 +32,16 @@ class CheckNewEpisodes extends Command
             ->get()
             ->keyBy('id');
 
-        foreach ($tracked as $show) {
-            try {
-                $shows->refreshEpisodes($show);
-            } catch (Throwable $e) {
-                Log::error('Failed to refresh episodes for show', ['show_id' => $show->id, 'message' => $e->getMessage()]);
-
-                continue;
-            }
-
-            // A newly aired episode un-finishes the show for anyone who had
-            // caught up, so it leaves the Finished shelf the day it returns.
-            foreach ($show->userShows as $userShow) {
-                $userShow->refreshFinishedStatus();
-            }
+        // Pooled TMDB fetches; ended shows already synced past their last
+        // episode are skipped. Per-show failures are logged inside.
+        try {
+            $counts = $shows->refreshAll($tracked);
+        } catch (Throwable $e) {
+            Log::error('Failed to refresh episodes', ['message' => $e->getMessage()]);
+            $counts = ['refreshed' => 0, 'skipped' => 0, 'failed' => $tracked->count()];
         }
 
-        $this->info("Refreshed episode data for {$tracked->count()} show(s).");
+        $this->info("Refreshed episode data for {$counts['refreshed']} show(s), skipped {$counts['skipped']} settled, {$counts['failed']} failed.");
 
         // with('show') because NewEpisodeAired is queued and dereferences
         // $episode->show when the worker renders it — without this, every job
@@ -60,6 +53,15 @@ class CheckNewEpisodes extends Command
             ->get()
             ->groupBy('show_id');
 
+        // A newly aired episode un-finishes the show for anyone who had caught
+        // up, so it leaves the Finished shelf the day it returns. Only a show
+        // with something airing today can have changed that.
+        foreach ($newlyAiredByShow->keys() as $showId) {
+            foreach ($tracked[$showId]->userShows as $userShow) {
+                $userShow->refreshFinishedStatus();
+            }
+        }
+
         $alreadySent = DedupedNotifier::alreadySent($newlyAiredByShow->flatten());
 
         $notified = 0;
@@ -68,7 +70,7 @@ class CheckNewEpisodes extends Command
             foreach ($newlyAired as $episode) {
                 // Already loaded above — $newlyAiredByShow is scoped to $tracked.
                 foreach ($tracked[$showId]->userShows as $userShow) {
-                    if (DedupedNotifier::notifyOnce($alreadySent, $userShow->user, new NewEpisodeAired($episode), $episode)) {
+                    if (DedupedNotifier::notifyOnce($alreadySent, $userShow->user, new NewEpisodeAired($episode))) {
                         $notified++;
                     }
                 }

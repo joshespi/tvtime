@@ -53,7 +53,6 @@ class DedupedNotifierTest extends TestCase
             collect(),
             $user,
             new NewEpisodeAired($episode),
-            $episode,
         );
 
         $this->assertTrue($sent);
@@ -73,7 +72,6 @@ class DedupedNotifierTest extends TestCase
             $alreadySent,
             $user,
             new NewEpisodeAired($episode),
-            $episode,
         );
 
         $this->assertFalse($sent);
@@ -93,8 +91,8 @@ class DedupedNotifierTest extends TestCase
         $episode = Episode::factory()->create();
         $alreadySent = collect();
 
-        $first = DedupedNotifier::notifyOnce($alreadySent, $user, new NewEpisodeAired($episode), $episode);
-        $second = DedupedNotifier::notifyOnce($alreadySent, $user, new NewEpisodeAired($episode), $episode);
+        $first = DedupedNotifier::notifyOnce($alreadySent, $user, new NewEpisodeAired($episode));
+        $second = DedupedNotifier::notifyOnce($alreadySent, $user, new NewEpisodeAired($episode));
 
         $this->assertTrue($first);
         $this->assertFalse($second);
