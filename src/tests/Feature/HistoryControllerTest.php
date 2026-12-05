@@ -109,7 +109,7 @@ class HistoryControllerTest extends TestCase
         $this->assertCount(4, $rows);
         $this->assertSame(['Show', 'New Show', 'S2E5 — Finale'], array_slice($rows[1], 0, 3));
         $this->assertSame(['Movie', 'Mid Movie', '1999'], array_slice($rows[2], 0, 3));
-        $this->assertSame(['Show', 'New Show', "S1E1 — =Pilot"], array_slice($rows[3], 0, 3));
+        $this->assertSame(['Show', 'New Show', 'S1E1 — =Pilot'], array_slice($rows[3], 0, 3));
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $rows[1][3]);
     }
 
