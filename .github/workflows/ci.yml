@@ -40,6 +40,13 @@ jobs:
           extensions: mbstring, bcmath, pdo_sqlite
           coverage: none
 
+      # Ubuntu's PHP reads the system time zones, which leave out older names
+      # such as Asia/Calcutta. The production image has them built in.
+      - name: Install older time zone names
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tzdata-legacy
+
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
