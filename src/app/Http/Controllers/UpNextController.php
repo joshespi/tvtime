@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Episode;
 use App\Models\Show;
 use App\Models\UserShow;
+use App\Models\WatchStatus;
 use App\Services\Catalog\CatalogSearchService;
 use App\Services\Catalog\RecommendationService;
 use Closure;
@@ -50,6 +51,7 @@ class UpNextController extends Controller
             ->get();
 
         $upNext = $this->pairWithEpisode($watchingShows, fn (UserShow $userShow) => $userShow->show->episodes->first());
+        $upNext = $this->byRecentWatching($upNext, $userId);
         $upNext = $this->withBacklog($upNext, $userId);
 
         $airingSoon = $this->airingSoonFor($watchingShows);
@@ -99,6 +101,44 @@ class UpNextController extends Controller
         return $this->pairWithEpisode($watchingShows, fn (UserShow $userShow) => $userShow->show->nextUpcomingEpisode)
             ->sortBy(fn (array $entry) => $entry['episode']->air_date)
             ->values();
+    }
+
+    /**
+     * Puts the shows watched most recently first, since those are the ones
+     * most likely to be picked up again. Shows never watched follow, newest
+     * episode first, and titles settle ties. One grouped query for the whole
+     * shelf rather than a query per show.
+     *
+     * @param  Collection<int, array{show: Show, episode: Episode}>  $entries
+     * @return Collection<int, array{show: Show, episode: Episode}>
+     */
+    private function byRecentWatching(Collection $entries, int $userId): Collection
+    {
+        if ($entries->isEmpty()) {
+            return $entries;
+        }
+
+        // Unwatching keeps the row with a null watched_at, so only watched rows
+        // count: a show with nothing else is unstarted.
+        $lastWatched = WatchStatus::query()
+            ->watched()
+            ->where('user_id', $userId)
+            ->join('episodes', 'episodes.id', '=', 'watch_status.episode_id')
+            ->whereIn('episodes.show_id', $entries->pluck('show.id'))
+            ->selectRaw('episodes.show_id, max(watch_status.watched_at) as last_watched_at')
+            ->groupBy('episodes.show_id')
+            ->pluck('last_watched_at', 'show_id');
+
+        return $entries->sort(function (array $a, array $b) use ($lastWatched) {
+            $aWatched = $lastWatched->get($a['show']->id);
+            $bWatched = $lastWatched->get($b['show']->id);
+
+            // Operands are reversed for newest first, which also puts the
+            // nulls of unstarted shows last. Air date only orders those.
+            return ($bWatched <=> $aWatched)
+                ?: ($aWatched === null ? $b['episode']->air_date <=> $a['episode']->air_date : 0)
+                ?: strcasecmp($a['show']->title, $b['show']->title);
+        })->values();
     }
 
     /**

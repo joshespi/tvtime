@@ -3,7 +3,8 @@
 @php
     // The badge owns the whole "is there anything to count down to?" rule — a
     // missing or already-past date renders nothing, so call sites never guard.
-    $days = $date ? today()->diffInDays($date->copy()->startOfDay(), false) : null;
+    // Cast because diffInDays() returns a float, which never matches 0 or 1 below.
+    $days = $date ? (int) app(\App\Support\UserClock::class)->today()->diffInDays($date->copy()->startOfDay(), false) : null;
 @endphp
 
 @if ($days !== null && $days >= 0)

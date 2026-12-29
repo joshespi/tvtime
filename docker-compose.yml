@@ -35,6 +35,7 @@ x-app-env: &app-env
   VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   TRUSTED_PROXIES: ${TRUSTED_PROXIES}
+  REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
 
 # Shared service definition for the three PHP containers. They run the same image
 # off the same source mount and differ only in what they execute.

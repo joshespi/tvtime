@@ -25,6 +25,19 @@
             <x-input-error class="mt-2" :messages="$errors->get('email')" />
         </div>
 
+        <div>
+            <x-input-label for="timezone" :value="__('Time Zone')" />
+            <select id="timezone" name="timezone" class="form-control mt-1 block w-full" required>
+                @foreach ($timezones as $timezone)
+                    <option value="{{ $timezone }}" @selected(old('timezone', $currentTimezone) === $timezone)>{{ str_replace('_', ' ', $timezone) }}</option>
+                @endforeach
+            </select>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                {{ __('Decides which day episodes air and when you watched something.') }}
+            </p>
+            <x-input-error class="mt-2" :messages="$errors->get('timezone')" />
+        </div>
+
         <div class="flex items-center gap-4">
             <x-primary-button>{{ __('Save') }}</x-primary-button>
 

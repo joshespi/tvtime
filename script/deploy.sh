@@ -34,7 +34,7 @@ main() {
   branch="${DEPLOY_BRANCH:-main}"
   cd "$root_dir"
 
-  # --- 1. Pull ---------------------------------------------------------------
+  # --- 1. Back up and pull ---------------------------------------------------
   # Refuse to deploy over hand-edits to tracked files; a merge would either
   # fail halfway or silently keep a stale hotfix. Untracked files (.env,
   # db_data, node_modules, public/build) are fine.
@@ -42,6 +42,21 @@ main() {
     echo "ERROR: tracked files were edited on this server — commit or discard them first:" >&2
     git status --short --untracked-files=no >&2
     exit 1
+  fi
+
+  # Dump the database while the old code is still in place: src/ is mounted into
+  # the containers, so stopping after the pull would leave new code running on
+  # the old tables. Local only, so a deploy doesn't depend on the backup host.
+  # On a first deploy there is no db yet and nothing to save.
+  local db
+  db="$(docker compose ps -q --status running db)"
+  if [[ -n "$db" ]]; then
+    if ! bash script/backup.sh --local; then
+      echo "ERROR: the backup failed, so nothing was deployed" >&2
+      exit 1
+    fi
+  else
+    echo "[deploy] db is not running, skipping the backup"
   fi
 
   local old new ref

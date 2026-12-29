@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Episode;
+use App\Notifications\Concerns\HasUnsubscribeLink;
 use App\Notifications\Concerns\TracksNotificationSubject;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -12,19 +13,28 @@ use Illuminate\Queue\SerializesModels;
 use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
 
+/**
+ * No longer sent: app:send-alerts sends DailyAlertEmail and TitleAlertPush
+ * instead. Kept so that jobs queued before that release still run and get
+ * recorded. It can be deleted in the release after, once no such job is left in
+ * the jobs or failed_jobs tables.
+ */
 class NewEpisodeAired extends Notification implements ShouldQueue, TracksNotificationSubject
 {
     // SerializesModels so the queued job carries the episode's id (re-hydrated
     // on the worker) rather than the whole Episode instance — without it, every
     // subscriber's job serializes the full model (and its loaded `show`) into
     // the jobs table instead of a lightweight reference.
-    use Queueable, SerializesModels;
+    use HasUnsubscribeLink, Queueable, SerializesModels;
 
     public function __construct(private readonly Episode $episode) {}
 
-    public function subject(): Episode
+    /**
+     * @return array<int, Episode>
+     */
+    public function subjects(): array
     {
-        return $this->episode;
+        return [$this->episode];
     }
 
     /**
@@ -32,21 +42,27 @@ class NewEpisodeAired extends Notification implements ShouldQueue, TracksNotific
      */
     public function via(object $notifiable): array
     {
+        $channels = $notifiable->email_alerts_enabled ? ['mail'] : [];
+
         // Push only for users with a subscription: otherwise the queued push
         // job just re-hydrates everything to send nothing.
-        return $notifiable->pushSubscriptions->isNotEmpty()
-            ? ['mail', WebPushChannel::class]
-            : ['mail'];
+        if ($notifiable->push_alerts_enabled && $notifiable->pushSubscriptions->isNotEmpty()) {
+            $channels[] = WebPushChannel::class;
+        }
+
+        return $channels;
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         $show = $this->episode->show;
 
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject($this->headline())
             ->line("{$this->episode->label()} of \"{$show->title}\" just aired.")
             ->action('Open Up Next', route('dashboard'));
+
+        return $this->withUnsubscribeLink($mail, $notifiable);
     }
 
     public function toWebPush(object $notifiable, self $notification): WebPushMessage

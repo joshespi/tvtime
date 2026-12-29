@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\TogglesWatched;
+use App\Http\Controllers\Concerns\ValidatesWatchedDate;
 use App\Models\Episode;
 use App\Models\Show;
 use App\Models\UserShow;
@@ -11,23 +12,45 @@ use Illuminate\Http\Request;
 
 class WatchStatusController extends Controller
 {
-    use TogglesWatched;
+    use TogglesWatched, ValidatesWatchedDate;
 
     public function toggle(Request $request, Episode $episode): RedirectResponse
     {
-        $userShow = $this->trackedOrFail($request, $episode->show);
+        $userShow = $request->user()->trackedShow($episode->show);
 
-        // Only looked up when the request doesn't name the state it wants.
-        $watched = $this->requestedWatched($request, fn () => $userShow->isWatched($episode));
+        if ($userShow !== null) {
+            // Only looked up when the request doesn't name the state it wants.
+            $watched = $this->requestedWatched($request, fn () => $userShow->isWatched($episode));
 
-        $watched ? $userShow->markWatched([$episode->id]) : $userShow->markUnwatched($episode);
+            $watched ? $userShow->markWatched([$episode->id]) : $userShow->markUnwatched($episode);
+        } else {
+            // Removing a show keeps its watch history, so an entry the user
+            // already has can still be changed. It can't add a new one.
+            $entry = $request->user()->watchStatuses()->where('episode_id', $episode->id)->first() ?? abort(403);
+            $watched = $this->requestedWatched($request, $entry->watched_at !== null);
+
+            $entry->update(['watched_at' => $watched ? now() : null]);
+        }
 
         return $this->withUndo(
             $this->backToEpisode($episode),
-            "{$userShow->show->title} {$episode->code()}",
+            "{$episode->show->title} {$episode->code()}",
             $watched,
             route('episodes.toggle-watched', $episode),
         );
+    }
+
+    /**
+     * Corrects the day an already-watched episode was watched, from its history
+     * entry. The entry being theirs is enough: it outlives removing the show.
+     */
+    public function updateDate(Request $request, Episode $episode): RedirectResponse
+    {
+        $entry = $request->user()->watchStatuses()->watched()->where('episode_id', $episode->id)->firstOrFail();
+
+        $entry->changeWatchedDate($this->validatedWatchedDate($request, $entry));
+
+        return back()->with('status', "Watched date saved for {$episode->show->title} {$episode->code()}.");
     }
 
     /**

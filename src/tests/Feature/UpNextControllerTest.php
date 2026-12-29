@@ -7,7 +7,9 @@ use App\Models\Movie;
 use App\Models\Show;
 use App\Models\User;
 use App\Models\WatchStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -204,6 +206,98 @@ class UpNextControllerTest extends TestCase
         }
 
         $this->actingAs($user)->get('/dashboard')->assertSee('+3 more');
+    }
+
+    public function test_orders_episodes_by_recent_watching_then_by_air_date(): void
+    {
+        $user = User::factory()->create();
+
+        $this->showWithHistory($user, 'Unstarted Old', today()->subWeeks(3));
+        $this->showWithHistory($user, 'Watched Long Ago', today()->subWeek(), now()->subMonth());
+        $this->showWithHistory($user, 'Unstarted New', today()->subDay());
+        $this->showWithHistory($user, 'Watched Recently', today()->subMonth(), now()->subHour());
+
+        $this->assertSame(
+            ['Watched Recently', 'Watched Long Ago', 'Unstarted New', 'Unstarted Old'],
+            $this->episodeShelfTitles($user),
+        );
+    }
+
+    public function test_episode_order_ties_are_broken_by_title(): void
+    {
+        $user = User::factory()->create();
+        $watchedAt = now()->subDay();
+
+        // The later title gets the newer episode, so air date can't be what
+        // orders the two watched shows.
+        $this->showWithHistory($user, 'Delta', today()->subWeek());
+        $this->showWithHistory($user, 'Charlie', today()->subWeek());
+        $this->showWithHistory($user, 'Bravo', today()->subDay(), $watchedAt);
+        $this->showWithHistory($user, 'Alpha', today()->subWeek(), $watchedAt);
+
+        $this->assertSame(['Alpha', 'Bravo', 'Charlie', 'Delta'], $this->episodeShelfTitles($user));
+    }
+
+    public function test_episode_order_ignores_unwatched_rows_and_other_users_watches(): void
+    {
+        $user = User::factory()->create();
+        $this->showWithHistory($user, 'Newer Episode', today()->subDay());
+        $show = $this->showWithHistory($user, 'Older Episode', today()->subWeek());
+
+        $episode = $show->episodes()->sole();
+        WatchStatus::factory()->create(['user_id' => $user->id, 'episode_id' => $episode->id, 'watched_at' => null]);
+        WatchStatus::factory()->watched()->create(['user_id' => User::factory()->create()->id, 'episode_id' => $episode->id]);
+
+        $this->assertSame(['Newer Episode', 'Older Episode'], $this->episodeShelfTitles($user));
+    }
+
+    public function test_dashboard_query_count_does_not_grow_with_more_shows(): void
+    {
+        $user = User::factory()->create(['recommendations_enabled' => false]);
+        $this->showWithHistory($user, 'First', today()->subWeek(), now()->subDay());
+
+        $countQueries = function () use ($user): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->actingAs($user->fresh())->get('/dashboard')->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $withOneShow = $countQueries();
+
+        $this->showWithHistory($user, 'Second', today()->subWeek(), now()->subDays(2));
+        $this->showWithHistory($user, 'Third', today()->subWeek());
+
+        $this->assertSame($withOneShow, $countQueries());
+    }
+
+    /**
+     * Tracks a show with one unwatched episode, preceded by a watched one when
+     * $watchedAt is given.
+     */
+    private function showWithHistory(User $user, string $title, CarbonInterface $airDate, ?CarbonInterface $watchedAt = null): Show
+    {
+        $show = Show::factory()->create(['title' => $title]);
+        $this->trackShow($user, $show);
+
+        if ($watchedAt !== null) {
+            $seen = Episode::factory()->create(['show_id' => $show->id, 'season' => 1, 'episode_number' => 1, 'air_date' => $airDate->copy()->subWeek()]);
+            WatchStatus::factory()->create(['user_id' => $user->id, 'episode_id' => $seen->id, 'watched_at' => $watchedAt]);
+        }
+
+        Episode::factory()->create(['show_id' => $show->id, 'season' => 1, 'episode_number' => 2, 'air_date' => $airDate]);
+
+        return $show;
+    }
+
+    /** @return list<string> */
+    private function episodeShelfTitles(User $user): array
+    {
+        $response = $this->actingAs($user)->get('/dashboard')->assertOk();
+
+        return $response->viewData('upNext')->pluck('show.title')->all();
     }
 
     public function test_dashboard_welcomes_a_user_who_tracks_nothing(): void

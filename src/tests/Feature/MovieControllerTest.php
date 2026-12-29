@@ -246,4 +246,110 @@ class MovieControllerTest extends TestCase
         $this->assertSame(1, $userMovie->watches()->count());
         $this->assertTrue($userMovie->fresh()->isFinished());
     }
+
+    /** A movie a Denver user finished at 8pm on Jan 30, seen from 7pm on Jan 31 (Feb 1 in UTC). */
+    private function movieWatchedInDenver(): UserMovie
+    {
+        $this->travelTo('2026-02-01 02:00:00');
+        $user = User::factory()->create(['timezone' => 'America/Denver']);
+
+        return UserMovie::factory()->watched(now()->subHours(23))->create(['user_id' => $user->id]);
+    }
+
+    public function test_update_watch_saves_noon_local_time_in_utc(): void
+    {
+        $userMovie = $this->movieWatchedInDenver();
+        $watch = $userMovie->watches()->first();
+
+        $this->actingAs($userMovie->user)
+            ->from('/history?page=2')
+            ->patch("/movie-watches/{$watch->id}", ['watched_date' => '2026-01-15'])
+            ->assertRedirect('/history?page=2')
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-01-15 19:00:00', $watch->fresh()->watched_at->toDateTimeString());
+        $this->assertSame('2026-01-15 19:00:00', $userMovie->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_watch_keeps_the_time_when_the_local_date_is_unchanged(): void
+    {
+        $userMovie = $this->movieWatchedInDenver();
+        $watch = $userMovie->watches()->first();
+
+        $this->actingAs($userMovie->user)
+            ->patch("/movie-watches/{$watch->id}", ['watched_date' => '2026-01-30'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_watch_refuses_a_date_after_the_users_today(): void
+    {
+        $userMovie = $this->movieWatchedInDenver();
+        $watch = $userMovie->watches()->first();
+
+        // Already the date in UTC, but still tomorrow in Denver.
+        $this->actingAs($userMovie->user)
+            ->patch("/movie-watches/{$watch->id}", ['watched_date' => '2026-02-01'])
+            ->assertSessionHasErrorsIn("movie-watch-{$watch->id}", 'watched_date');
+
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_watch_forbids_another_users_viewing(): void
+    {
+        $watch = $this->movieWatchedInDenver()->watches()->first();
+
+        $this->actingAs(User::factory()->create())
+            ->patch("/movie-watches/{$watch->id}", ['watched_date' => '2026-01-15'])
+            ->assertForbidden();
+
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_watch_on_a_rewatched_movie_keeps_the_latest_viewing_as_its_date(): void
+    {
+        $userMovie = $this->movieWatchedInDenver();
+        $latest = $userMovie->watches()->first();
+        $earlier = $userMovie->watches()->create(['watched_at' => '2025-06-01 18:00:00']);
+        $this->actingAs($userMovie->user);
+
+        $this->patch("/movie-watches/{$earlier->id}", ['watched_date' => '2025-07-01']);
+        $this->assertSame('2025-07-01 18:00:00', $earlier->fresh()->watched_at->toDateTimeString());
+        $this->assertSame('2026-01-31 03:00:00', $userMovie->fresh()->watched_at->toDateTimeString());
+
+        // Moved behind the other viewing, which becomes the latest one.
+        $this->patch("/movie-watches/{$latest->id}", ['watched_date' => '2025-01-10']);
+        $this->assertSame('2025-07-01 18:00:00', $userMovie->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_editing_or_removing_a_viewing_leaves_a_requeued_movie_on_the_watchlist(): void
+    {
+        $userMovie = $this->movieWatchedInDenver();
+        $watch = $userMovie->watches()->first();
+        $userMovie->watches()->create(['watched_at' => '2025-06-01 18:00:00']);
+        $userMovie->requeue();
+        $this->actingAs($userMovie->user);
+
+        $this->patch("/movie-watches/{$watch->id}", ['watched_date' => '2026-01-15']);
+        $this->assertSame('2026-01-15 19:00:00', $watch->fresh()->watched_at->toDateTimeString());
+        $this->assertFalse($userMovie->fresh()->isFinished());
+
+        $this->delete("/movie-watches/{$watch->id}");
+        $this->assertModelMissing($watch);
+        $this->assertFalse($userMovie->fresh()->isFinished());
+    }
+
+    public function test_destroy_watch_leaves_a_requeued_movie_on_the_watchlist(): void
+    {
+        $user = User::factory()->create();
+        $userMovie = UserMovie::factory()->watched()->create(['user_id' => $user->id]);
+        $earlier = $userMovie->watches()->create(['watched_at' => now()->subYear()]);
+        $userMovie->requeue();
+
+        $this->actingAs($user)->delete("/movie-watches/{$earlier->id}");
+
+        $this->assertDatabaseCount('movie_watches', 1);
+        $this->assertFalse($userMovie->fresh()->isFinished());
+    }
 }

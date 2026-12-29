@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Episode;
 use App\Models\Movie;
+use App\Support\UserClock;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
@@ -18,12 +19,13 @@ class CalendarController extends Controller
      * doesn't care what's already watched. Shows the user has paused or dropped
      * are left out entirely, though: they've said they aren't following those.
      */
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, UserClock $clock): View
     {
+        $today = $clock->today();
         $monthParam = $request->string('month')->toString();
         $anchor = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $monthParam)
             ? Carbon::createFromFormat('Y-m-d', "{$monthParam}-01")->startOfMonth()
-            : Carbon::now()->startOfMonth();
+            : $today->copy()->startOfMonth();
 
         // $anchor is already start-of-month on both branches above, so it doubles
         // as the range start.
@@ -59,7 +61,7 @@ class CalendarController extends Controller
         $days = collect(CarbonPeriod::create($gridStart, $gridEnd))->map(fn (CarbonInterface $day) => [
             'date' => $day,
             'inMonth' => $day->month === $anchor->month,
-            'isToday' => $day->isToday(),
+            'isToday' => $day->isSameDay($today),
             'entries' => $episodesByDate->get($day->toDateString(), collect())
                 ->map(fn (Episode $episode) => [
                     'type' => 'show',
@@ -83,7 +85,7 @@ class CalendarController extends Controller
             'month' => $anchor,
             'prevMonth' => $anchor->copy()->subMonthNoOverflow()->format('Y-m'),
             'nextMonth' => $anchor->copy()->addMonthNoOverflow()->format('Y-m'),
-            'isCurrentMonth' => $anchor->isSameMonth(Carbon::now()),
+            'isCurrentMonth' => $anchor->isSameMonth($today),
         ]);
     }
 }

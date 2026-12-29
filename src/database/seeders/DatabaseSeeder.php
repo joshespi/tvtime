@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
         User::factory()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'timezone' => config('app.schedule_timezone'),
             'password' => Hash::make(env('SEED_USER_PASSWORD', 'password')),
         ]);
     }

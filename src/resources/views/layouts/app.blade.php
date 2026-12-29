@@ -23,13 +23,20 @@
                 </div>
             </main>
 
-            <footer class="pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] nav:pb-6 text-center text-xs text-gray-500 dark:text-gray-400 space-x-2">
-                <a href="{{ route('donate') }}" class="hover:underline">Donate</a>
-                <span>&middot;</span>
-                <span>v{{ config('app.version') }}</span>
+            <footer class="pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] nav:pb-6 text-center text-xs text-gray-500 dark:text-gray-400">
+                <div class="space-x-2">
+                    @if (Auth::user()->hasVerifiedEmail())
+                        <a href="{{ route('donate') }}" class="hover:underline">Donate</a>
+                        <span>&middot;</span>
+                    @endif
+                    <span>v{{ config('app.version') }}</span>
+                </div>
+                <x-tmdb-attribution class="mt-2 px-4" />
             </footer>
 
-            @include('layouts.bottom-tabs')
+            @if (Auth::user()->hasVerifiedEmail())
+                @include('layouts.bottom-tabs')
+            @endif
         </div>
     </body>
 </html>

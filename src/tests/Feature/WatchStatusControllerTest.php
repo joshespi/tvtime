@@ -259,4 +259,122 @@ class WatchStatusControllerTest extends TestCase
             ->post("/episodes/{$episode->id}/toggle-watched", ['watched' => 1])
             ->assertRedirect("{$showUrl}#episode-{$episode->id}");
     }
+
+    /** An episode a Denver user watched at 8pm on Jan 30, seen from 7pm on Jan 31 (Feb 1 in UTC). */
+    private function episodeWatchedInDenver(): WatchStatus
+    {
+        $this->travelTo('2026-02-01 02:00:00');
+        $user = User::factory()->create(['timezone' => 'America/Denver']);
+
+        return WatchStatus::factory()->create([
+            'user_id' => $user->id,
+            'episode_id' => $this->trackedEpisode($user)->id,
+            'watched_at' => '2026-01-31 03:00:00',
+        ]);
+    }
+
+    public function test_update_date_saves_noon_local_time_in_utc(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+
+        $this->actingAs(User::find($watch->user_id))
+            ->from('/history?page=2')
+            ->patch("/episodes/{$watch->episode_id}/watched-date", ['watched_date' => '2026-01-15'])
+            ->assertRedirect('/history?page=2')
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-01-15 19:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_date_keeps_the_time_when_the_local_date_is_unchanged(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+
+        $this->actingAs(User::find($watch->user_id))
+            ->patch("/episodes/{$watch->episode_id}/watched-date", ['watched_date' => '2026-01-30'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_date_refuses_a_date_after_the_users_today(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+        $this->actingAs(User::find($watch->user_id));
+        $url = "/episodes/{$watch->episode_id}/watched-date";
+
+        // Already the date in UTC, but still tomorrow in Denver.
+        $this->patch($url, ['watched_date' => '2026-02-01'])
+            ->assertSessionHasErrorsIn("episode-{$watch->episode_id}", 'watched_date');
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+
+        $this->patch($url, ['watched_date' => '2026-01-31']);
+        $this->assertSame('2026-01-31 19:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_date_rejects_a_missing_malformed_or_unstorable_date(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+        $this->actingAs(User::find($watch->user_id));
+
+        foreach ([null, 'yesterday', '2026-02-30', '1969-12-31'] as $date) {
+            $this->patch("/episodes/{$watch->episode_id}/watched-date", ['watched_date' => $date])
+                ->assertSessionHasErrorsIn("episode-{$watch->episode_id}", 'watched_date');
+        }
+
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_update_date_never_touches_another_users_entry(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+        $url = "/episodes/{$watch->episode_id}/watched-date";
+        $other = User::factory()->create();
+
+        $this->actingAs($other)->patch($url, ['watched_date' => '2026-01-15'])->assertNotFound();
+
+        // Tracking the same show doesn't help: they haven't watched it themselves.
+        $this->trackShow($other, $watch->episode->show);
+        $this->actingAs($other)->patch($url, ['watched_date' => '2026-01-15'])->assertNotFound();
+
+        $this->assertSame('2026-01-31 03:00:00', $watch->fresh()->watched_at->toDateTimeString());
+    }
+
+    public function test_history_of_a_removed_show_can_still_be_corrected(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+        $user = User::find($watch->user_id);
+        $user->shows()->sole()->delete();
+        $this->actingAs($user);
+
+        $this->patch("/episodes/{$watch->episode_id}/watched-date", ['watched_date' => '2026-01-15'])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertSame('2026-01-15 19:00:00', $watch->fresh()->watched_at->toDateTimeString());
+
+        $toggle = "/episodes/{$watch->episode_id}/toggle-watched";
+        $this->post($toggle, ['watched' => 0])->assertRedirect()->assertSessionHas('undo');
+        $this->assertNull($watch->fresh()->watched_at);
+
+        // Undo.
+        $this->post($toggle, ['watched' => 1])->assertRedirect();
+        $this->assertNotNull($watch->fresh()->watched_at);
+
+        // The entry is theirs alone, and none of this puts the show back.
+        $this->assertSame(0, $user->shows()->count());
+        $this->actingAs(User::factory()->create())->post($toggle, ['watched' => 0])->assertForbidden();
+        $this->assertNotNull($watch->fresh()->watched_at);
+    }
+
+    public function test_update_date_404s_for_an_episode_marked_unwatched(): void
+    {
+        $watch = $this->episodeWatchedInDenver();
+        $watch->update(['watched_at' => null]);
+
+        $this->actingAs(User::find($watch->user_id))
+            ->patch("/episodes/{$watch->episode_id}/watched-date", ['watched_date' => '2026-01-15'])
+            ->assertNotFound();
+
+        $this->assertNull($watch->fresh()->watched_at);
+    }
 }

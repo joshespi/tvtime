@@ -16,5 +16,5 @@ docker-compose.override.yml
 .env
 
 db_data
-backups/*.sql
+backups/
 .claude

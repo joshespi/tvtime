@@ -64,12 +64,19 @@ Without a public key the push toggle on the profile page is hidden.
 
 The stack runs two extra containers next to `app`:
 
-- `scheduler` (`schedule:work`) fires the daily jobs, both at **06:00
-  America/Denver** (the app timezone stays UTC):
-  - `app:check-new-episodes` refreshes tracked shows and notifies about episodes airing today.
+- `scheduler` (`schedule:work`) fires the jobs below. Unless noted, they run
+  at **06:00 America/Denver** (the app timezone stays UTC):
+  - `app:check-new-episodes` refreshes tracked shows.
     Ended or canceled shows already synced after their last episode are only rechecked monthly.
-  - `app:check-movie-releases` refreshes tracked movies and notifies about releases today.
+  - `app:check-movie-releases` refreshes tracked movies.
     Movies more than 30 days from release are only refreshed weekly.
+  - `app:send-alerts` runs hourly and alerts each user once a day, from 8am in
+    their own time zone: one email listing everything new, and one push per show
+    or movie. It covers today and the two days before, so a missed or failed
+    alert is made up for the next morning. `--dry-run` lists what would be sent
+    right now without sending or changing anything.
+  - `app:prune-unverified-users` runs at 05:00 and deletes accounts that never
+    confirmed their email and track nothing, once they are 7 days old.
   - `app:send-heartbeat` emails `HEARTBEAT_EMAIL` a link, weekly (Mondays) or
     monthly (the 1st) per `HEARTBEAT_FREQUENCY`, so the mail account isn't
     deactivated for inactivity. Off when `HEARTBEAT_EMAIL` is blank.
@@ -87,3 +94,63 @@ Pulls the `main` branch (override with `DEPLOY_BRANCH=other-branch`), brings the
 stack up to date, restarts the queue workers and checks `/up` — see the header
 of `script/deploy.sh`. Only one deploy runs at a time, and a failed health
 check prints the command to roll back to the previous commit.
+
+## Signups
+
+New accounts must confirm their email before they can use the app, so outgoing
+mail and the `queue` container have to work. Set `REGISTRATION_ENABLED=false` in
+`.env` and run `docker compose up -d` to stop new signups. If a confirmation
+email never arrives, confirm the account by hand:
+
+```bash
+docker compose exec app php artisan app:verify-user someone@example.com
+```
+
+## Backups
+
+```bash
+bash script/backup.sh
+```
+
+Writes a compressed dump of the database to `backups/` and deletes local dumps
+older than 14 days. `script/deploy.sh` also takes a local dump before it changes
+anything, and stops if that fails.
+
+Dumps hold users' emails and password hashes, so treat every copy as private.
+Only the database is covered: **`.env` is not in the backup**, so keep a copy of
+it somewhere safe yourself (a password manager, for example).
+
+To set up nightly backups on the server:
+
+1. As the user that will run cron, make an SSH key without a passphrase
+   (`ssh-keygen -t ed25519`) and add it to the backup host with
+   `ssh-copy-id backup@nas.example.com`. Connect once by hand to accept the host key.
+   Both machines need `rsync`.
+2. Set `BACKUP_REMOTE=backup@nas.example.com:tv-tracker` in `.env`. The script
+   never deletes anything there, so clean up old copies on that host.
+3. Optionally set `BACKUP_PING_URL` to a check URL from a monitor such as
+   healthchecks.io, which then warns you when backups stop arriving.
+4. Run `bash script/backup.sh` once and check that the file arrived, then add it
+   with `crontab -e` (use the real path to the checkout):
+
+```cron
+30 3 * * * cd /path/to/tv-tracking && bash script/backup.sh >> backups/backup.log 2>&1
+```
+
+Test a dump now and then by restoring it into a scratch database, which leaves
+the live one alone. Look around, then drop it:
+
+```bash
+bash script/restore.sh --into restore_test backups/tv-tracker-<time>.sql.gz
+docker compose exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mariadb -uroot restore_test'
+docker compose exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mariadb -uroot -e "DROP DATABASE restore_test"'
+```
+
+To restore for real, stop everything that writes to the database first. This
+replaces all current data and asks before it starts:
+
+```bash
+docker compose stop app scheduler queue
+bash script/restore.sh backups/tv-tracker-<time>.sql.gz
+docker compose up -d
+```

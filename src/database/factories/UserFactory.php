@@ -29,7 +29,16 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            // UTC so tests can use today() and now() as the user's own day; a test
+            // about time zones sets its own.
+            'timezone' => 'UTC',
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /** Someone who hasn't opened the confirmation link yet. */
+    public function unverified(): static
+    {
+        return $this->state(['email_verified_at' => null]);
     }
 }

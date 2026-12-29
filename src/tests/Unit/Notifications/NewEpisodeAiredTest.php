@@ -36,7 +36,7 @@ class NewEpisodeAiredTest extends TestCase
         $show = Show::factory()->create(['title' => 'Breaking Bad']);
         $episode = Episode::factory()->create(['show_id' => $show->id, 'season' => 1, 'episode_number' => 1, 'title' => 'Pilot']);
 
-        $mail = (new NewEpisodeAired($episode))->toMail(User::factory()->make());
+        $mail = (new NewEpisodeAired($episode))->toMail(User::factory()->create());
 
         $this->assertSame('New episode: Breaking Bad', $mail->subject);
         $this->assertStringContainsString('S1E1 — Pilot', implode(' ', $mail->introLines));

@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Notifications\ConfirmEmailAddress;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -98,5 +100,60 @@ class ProfileTest extends TestCase
             ->assertRedirect('/profile');
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_time_zone_can_be_changed(): void
+    {
+        $user = User::factory()->create(['timezone' => 'America/Denver']);
+
+        $this->actingAs($user)
+            ->patch('/profile', ['name' => $user->name, 'email' => $user->email, 'timezone' => 'Pacific/Auckland'])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/profile');
+
+        $this->assertSame('Pacific/Auckland', $user->fresh()->timezone);
+    }
+
+    public function test_an_unknown_time_zone_is_rejected(): void
+    {
+        $user = User::factory()->create(['timezone' => 'America/Denver']);
+
+        $this->actingAs($user)
+            ->patch('/profile', ['name' => $user->name, 'email' => $user->email, 'timezone' => 'Mars/Olympus_Mons'])
+            ->assertSessionHasErrors('timezone');
+
+        $this->assertSame('America/Denver', $user->fresh()->timezone);
+    }
+
+    public function test_the_time_zone_field_keeps_an_older_alias_selected(): void
+    {
+        $user = User::factory()->create(['timezone' => 'Asia/Calcutta']);
+
+        $this->actingAs($user)->get('/profile')
+            ->assertSee('<option value="Asia/Calcutta" selected>', escape: false);
+    }
+
+    public function test_changing_the_email_asks_for_confirmation_again(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->patch('/profile', ['name' => $user->name, 'email' => 'new@example.com'])
+            ->assertRedirect('/profile');
+
+        $this->assertFalse($user->fresh()->hasVerifiedEmail());
+        Notification::assertSentToTimes($user, ConfirmEmailAddress::class, 1);
+    }
+
+    public function test_keeping_the_email_keeps_it_confirmed(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->patch('/profile', ['name' => 'New Name', 'email' => $user->email])
+            ->assertRedirect('/profile');
+
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+        Notification::assertNothingSent();
     }
 }

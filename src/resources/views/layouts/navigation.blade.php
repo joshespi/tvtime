@@ -1,7 +1,9 @@
 @php
     // Rendered twice below — desktop (x-nav-link) and mobile
     // (x-responsive-nav-link) — from the shared App\Support\NavItems list.
-    $navLinks = \App\Support\NavItems::all();
+    // Left out until the email is confirmed: every one of them would only lead
+    // back to the "check your email" page.
+    $navLinks = Auth::user()->hasVerifiedEmail() ? \App\Support\NavItems::all() : [];
 @endphp
 
 <nav x-data="{ open: false }" class="pt-[env(safe-area-inset-top)] bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">

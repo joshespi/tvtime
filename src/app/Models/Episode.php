@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\UserClock;
 use Carbon\CarbonInterface;
 use Database\Factories\EpisodeFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,15 +48,10 @@ class Episode extends Model
         return $query->whereBetween('air_date', [$from->copy()->startOfDay(), $to->copy()->endOfDay()]);
     }
 
-    public function scopeAiringOn(Builder $query, CarbonInterface $day): Builder
-    {
-        return $query->airingBetween($day, $day);
-    }
-
-    /** Episodes that have already aired — the inverse of scopeUpcoming(). */
+    /** Episodes that have already aired by the current user's date — the inverse of scopeUpcoming(). */
     public function scopeAired(Builder $query): Builder
     {
-        return $query->where('air_date', '<=', today()->endOfDay());
+        return $query->where('air_date', '<=', app(UserClock::class)->today()->endOfDay());
     }
 
     /** Episodes this user hasn't marked watched yet, aired or not. */
@@ -77,7 +73,7 @@ class Episode extends Model
     /** Episodes that haven't aired yet — for "next episode" countdowns. */
     public function scopeUpcoming(Builder $query): Builder
     {
-        return $query->where('air_date', '>', today()->endOfDay());
+        return $query->where('air_date', '>', app(UserClock::class)->today()->endOfDay());
     }
 
     /**
@@ -106,7 +102,7 @@ class Episode extends Model
     /** Has a known air date later than today — the per-row twin of scopeUpcoming(). */
     public function isUpcoming(): bool
     {
-        return $this->air_date !== null && $this->air_date->copy()->startOfDay()->gt(today());
+        return $this->air_date !== null && $this->air_date->copy()->startOfDay()->gt(app(UserClock::class)->today());
     }
 
     public function code(): string

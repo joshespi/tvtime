@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\TrackingStatus;
+use App\Support\UserClock;
 use Database\Factories\UserShowFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -62,21 +63,21 @@ class UserShow extends Model
 
     public function isWatched(Episode $episode): bool
     {
-        return WatchStatus::query()
-            ->where('user_id', $this->user_id)
-            ->where('episode_id', $episode->id)
-            ->watched()
-            ->exists();
+        return $this->watchStatusFor($episode)->watched()->exists();
     }
 
     public function markUnwatched(Episode $episode): void
     {
-        WatchStatus::query()
-            ->where('user_id', $this->user_id)
-            ->where('episode_id', $episode->id)
-            ->update(['watched_at' => null]);
+        $this->watchStatusFor($episode)->update(['watched_at' => null]);
 
         $this->refreshFinishedStatus();
+    }
+
+    private function watchStatusFor(Episode $episode): Builder
+    {
+        return WatchStatus::query()
+            ->where('user_id', $this->user_id)
+            ->where('episode_id', $episode->id);
     }
 
     /**
@@ -86,8 +87,16 @@ class UserShow extends Model
      *
      * Only those two statuses are touched: Paused and Dropped are deliberate
      * choices the user made, and silently overriding them would be surprising.
+     *
+     * Always on the owner's clock: "aired" depends on their date, and the
+     * console commands call this for many users in one run.
      */
     public function refreshFinishedStatus(): void
+    {
+        app(UserClock::class)->for($this->user, fn () => $this->deriveFinishedStatus());
+    }
+
+    private function deriveFinishedStatus(): void
     {
         if (! $this->status->isActive()) {
             return;

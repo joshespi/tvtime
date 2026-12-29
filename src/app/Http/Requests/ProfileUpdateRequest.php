@@ -26,6 +26,9 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            // all_with_bc: browsers still report older names such as Asia/Calcutta,
+            // so signup can store one and it has to survive a re-save here.
+            'timezone' => ['sometimes', 'required', 'string', 'timezone:all_with_bc'],
         ];
     }
 }

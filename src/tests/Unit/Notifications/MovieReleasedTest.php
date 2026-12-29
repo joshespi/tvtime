@@ -34,7 +34,7 @@ class MovieReleasedTest extends TestCase
     {
         $movie = Movie::factory()->create(['title' => 'The Matrix']);
 
-        $mail = (new MovieReleased($movie))->toMail(User::factory()->make());
+        $mail = (new MovieReleased($movie))->toMail(User::factory()->create());
 
         $this->assertSame('Released today: The Matrix', $mail->subject);
         $this->assertStringContainsString('"The Matrix" is out today.', implode(' ', $mail->introLines));

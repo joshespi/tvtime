@@ -34,7 +34,7 @@
                         <x-action-button variant="primary" :href="url('/dashboard')">Dashboard</x-action-button>
                     @else
                         <x-action-button :href="route('login')">Log in</x-action-button>
-                        @if (Route::has('register'))
+                        @if (config('app.registration_enabled'))
                             <x-action-button variant="primary" :href="route('register')">Sign up</x-action-button>
                         @endif
                     @endauth
@@ -53,7 +53,7 @@
                         @auth
                             <x-action-button variant="primary" size="lg" :href="url('/dashboard')">Go to your dashboard</x-action-button>
                         @else
-                            @if (Route::has('register'))
+                            @if (config('app.registration_enabled'))
                                 <x-action-button variant="primary" size="lg" :href="route('register')">Get started — it's free</x-action-button>
                             @endif
                             <x-action-button size="lg" :href="route('login')">Log in</x-action-button>
@@ -102,6 +102,7 @@
             <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                 {{ config('app.name', 'TV Tracker') }} &middot;
                 <a href="https://github.com/joshespi/tvtime" rel="noopener" class="hover:underline">open source</a>
+                <x-tmdb-attribution class="mt-2" />
             </div>
         </footer>
 

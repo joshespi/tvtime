@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\UserMovie;
 use App\Models\UserShow;
 use App\Support\TrackingStatus;
+use App\Support\UserClock;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -16,6 +17,8 @@ use Illuminate\Support\Collection;
  */
 class StatsService
 {
+    public function __construct(private readonly UserClock $clock) {}
+
     /** @return array{episodesWatchedTotal: int, episodesWatchedThisYear: int, moviesWatchedTotal: int, moviesWatchedThisYear: int, showStatusCounts: Collection, topGenres: Collection, longestStreak: int, memberSince: Carbon} */
     public function forUser(User $user): array
     {
@@ -46,7 +49,7 @@ class StatsService
             'longestStreak' => $this->longestStreak(
                 $this->watchedDays($episodesWatched)->concat($this->watchedDays($moviesWatched))
             ),
-            'memberSince' => $user->created_at,
+            'memberSince' => $this->clock->toLocal($user->created_at),
         ];
     }
 
@@ -81,18 +84,26 @@ class StatsService
     {
         $column = $this->watchedAtColumn($watched);
 
+        // Back to UTC for the binding: it's sent as a bare date-time string, and
+        // the column holds UTC.
+        $yearStart = $this->clock->now()->startOfYear()->utc();
+
         $counts = $watched->clone()->toBase()->selectRaw(
             "count(*) as total, count(case when {$column} >= ? then 1 end) as this_year",
-            [now()->startOfYear()],
+            [$yearStart],
         )->first();
 
         return ['total' => (int) $counts->total, 'thisYear' => (int) $counts->this_year];
     }
 
     /**
-     * The distinct calendar days with activity, as Y-m-d strings. Distinct days
-     * rather than rows: the streak only asks whether a day had anything at all,
-     * and an active user has far more watch rows than watch days.
+     * The distinct calendar days with activity in the user's zone, as Y-m-d
+     * strings. Distinct days rather than rows: the streak only asks whether a
+     * day had anything at all, and an active user has far more watch rows than
+     * watch days.
+     *
+     * Grouped in PHP because SQLite and MariaDB share no time zone function, and
+     * streamed so only the days are held, not every timestamp.
      *
      * @return Collection<int, string>
      */
@@ -100,10 +111,19 @@ class StatsService
     {
         $column = $this->watchedAtColumn($watched);
 
-        return $watched->clone()->toBase()
+        // distinct() because marking a whole season stamps every row the same.
+        $timestamps = $watched->clone()->toBase()
             ->distinct()
-            ->selectRaw("date({$column}) as day")
-            ->pluck('day');
+            ->select("{$column} as watched_at")
+            ->cursor();
+
+        $days = [];
+
+        foreach ($timestamps as $row) {
+            $days[$this->clock->toLocal(Carbon::parse($row->watched_at))->toDateString()] = true;
+        }
+
+        return collect(array_keys($days));
     }
 
     /**

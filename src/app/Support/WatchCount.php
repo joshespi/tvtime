@@ -25,6 +25,7 @@ class WatchCount
      * The whole sentence, e.g. "Watched twice · last on May 3, 2025" — or
      * "Watched twice before" when the movie has been re-queued and so has a
      * history but no current watched date. Null when it's never been seen.
+     * The date is printed as given, so pass it in the user's zone (see UserClock).
      */
     public static function seen(int $times, ?CarbonInterface $lastWatchedAt): ?string
     {

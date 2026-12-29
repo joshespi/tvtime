@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\UserClock;
 use Database\Factories\WatchStatusFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -41,6 +42,20 @@ class WatchStatus extends Model
 
         if ($rows !== []) {
             static::upsert($rows, ['user_id', 'episode_id'], ['watched_at']);
+        }
+    }
+
+    /**
+     * Moves a watched episode to another day on the user's calendar ($date is
+     * Y-m-d); see UserClock::timestampOnDate() for the time it gets. The show's
+     * status only depends on what is watched, not when, so it isn't re-derived.
+     */
+    public function changeWatchedDate(string $date): void
+    {
+        $watchedAt = app(UserClock::class)->timestampOnDate($this->watched_at, $date);
+
+        if ($watchedAt !== null) {
+            $this->update(['watched_at' => $watchedAt]);
         }
     }
 

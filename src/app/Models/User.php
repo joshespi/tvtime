@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Notifications\ConfirmEmailAddress;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,9 +14,9 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use NotificationChannels\WebPush\HasPushSubscriptions;
 
-#[Fillable(['name', 'email', 'password', 'recommendations_enabled'])]
+#[Fillable(['name', 'email', 'password', 'timezone', 'recommendations_enabled', 'email_alerts_enabled', 'push_alerts_enabled'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasPushSubscriptions, Notifiable;
@@ -22,6 +24,8 @@ class User extends Authenticatable
     /** Mirrors the column default so a freshly built User reads the same as a reloaded one. */
     protected $attributes = [
         'recommendations_enabled' => true,
+        'email_alerts_enabled' => true,
+        'push_alerts_enabled' => true,
     ];
 
     protected function casts(): array
@@ -29,8 +33,17 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'last_alerted_on' => 'date',
             'recommendations_enabled' => 'boolean',
+            'email_alerts_enabled' => 'boolean',
+            'push_alerts_enabled' => 'boolean',
         ];
+    }
+
+    /** Sent on signup (by Laravel's Registered listener), on resend and on an email change. */
+    public function sendEmailVerificationNotification(): void
+    {
+        $this->notify(new ConfirmEmailAddress);
     }
 
     public function shows(): HasMany

@@ -66,4 +66,12 @@ class PublicPagesTest extends TestCase
             ->assertDontSee('@@Josh-Espinoza-18')
             ->assertSee('https://venmo.com/u/Josh-Espinoza-18');
     }
+
+    public function test_tmdb_is_credited_on_the_landing_page_and_inside_the_app(): void
+    {
+        $notice = 'and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
+
+        $this->get('/')->assertSee($notice)->assertSee('https://www.themoviedb.org/')->assertSee('brand/tmdb.svg');
+        $this->actingAs(User::factory()->create())->get('/donate')->assertSee($notice)->assertSee('https://www.themoviedb.org/')->assertSee('brand/tmdb.svg');
+    }
 }

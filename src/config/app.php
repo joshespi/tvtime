@@ -30,6 +30,13 @@ return [
 
     'brand_assets' => (bool) env('APP_BRAND_ASSETS', env('APP_NAME', 'TV Tracker') === 'TV Tracker'),
 
+    // Whether new accounts can be made. Unset or empty means yes; anything that
+    // isn't clearly "true" means no, so a typo can't leave signups open.
+    'registration_enabled' => filter_var(
+        filled(env('REGISTRATION_ENABLED')) ? env('REGISTRATION_ENABLED') : true,
+        FILTER_VALIDATE_BOOL,
+    ),
+
     'theme_colors' => (function () {
         $paper = json_decode(file_get_contents(resource_path('paper.json')), true);
 

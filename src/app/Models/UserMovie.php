@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\UserClock;
 use App\Support\WatchCount;
 use Database\Factories\UserMovieFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -76,7 +77,7 @@ class UserMovie extends Model
      */
     public function seenPhrase(): ?string
     {
-        return WatchCount::seen($this->timesWatched(), $this->watched_at);
+        return WatchCount::seen($this->timesWatched(), app(UserClock::class)->toLocal($this->watched_at));
     }
 
     /**
@@ -123,12 +124,38 @@ class UserMovie extends Model
     }
 
     /**
-     * Realigns the finished flag with the surviving watch history — the movie is
-     * only still finished if an earlier viewing remains. Every path that removes
+     * Moves one viewing to another day on the user's calendar ($date is Y-m-d).
+     * See UserClock::timestampOnDate() for the time it gets.
+     */
+    public function changeWatchedDate(MovieWatch $watch, string $date): void
+    {
+        $watchedAt = app(UserClock::class)->timestampOnDate($watch->watched_at, $date);
+
+        if ($watchedAt === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($watch, $watchedAt) {
+            $watch->update(['watched_at' => $watchedAt]);
+
+            $this->syncWatchedAt();
+        });
+    }
+
+    /**
+     * Realigns the finished flag with the watch history — the movie is only
+     * still finished if a viewing remains. Every path that removes or re-dates
      * a viewing goes through this, so the flag can't drift from the history.
+     *
+     * A movie on the watchlist is left there: "Watch again" cleared the flag on
+     * purpose, and its older viewings would otherwise mark it finished again.
      */
     public function syncWatchedAt(): void
     {
+        if (! $this->isFinished()) {
+            return;
+        }
+
         $this->update(['watched_at' => $this->watches()->max('watched_at')]);
     }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Episode;
 use App\Models\Movie;
+use App\Models\MovieWatch;
 use App\Models\Show;
 use App\Models\User;
 use App\Models\UserMovie;
@@ -125,28 +126,91 @@ class HistoryControllerTest extends TestCase
         $this->assertStringNotContainsString('Someone Elses Movie', $response->streamedContent());
     }
 
-    public function test_history_says_when_it_is_capped(): void
+    /** 60 episodes and 60 viewings of one movie, all in the same second. */
+    public function test_every_entry_appears_exactly_once_across_the_pages(): void
     {
+        $this->freezeSecond();
         $user = User::factory()->create();
         $show = Show::factory()->create();
-        $this->trackShow($user, $show);
-
-        $episodes = Episode::factory()->count(201)->create(['show_id' => $show->id]);
-        WatchStatus::insert($episodes->map(fn ($episode) => [
+        WatchStatus::insert(Episode::factory()->count(60)->create(['show_id' => $show->id])->map(fn ($episode) => [
             'user_id' => $user->id,
             'episode_id' => $episode->id,
             'watched_at' => now(),
         ])->all());
+        $userMovie = $this->trackMovie($user);
+        MovieWatch::factory()->count(60)->create(['user_movie_id' => $userMovie->id, 'watched_at' => now()]);
 
-        $this->actingAs($user)->get('/history')->assertSee('Showing your latest 200 entries');
+        $pages = collect([1, 2, 3])->map(fn (int $page) => $this->actingAs($user)->get("/history?page={$page}")
+            ->assertOk()->viewData('history'));
+
+        $this->assertSame([50, 50, 20], $pages->map->count()->all());
+        $this->assertFalse($pages->last()->hasMorePages());
+        $this->assertEqualsCanonicalizing(
+            [
+                ...WatchStatus::query()->pluck('episode_id')->map(fn ($id) => route('episodes.update-watched-date', $id)),
+                ...MovieWatch::query()->pluck('id')->map(fn ($id) => route('movie-watches.update', $id)),
+            ],
+            $pages->flatMap(fn ($page) => $page->pluck('date_url'))->all(),
+        );
     }
 
-    public function test_history_has_no_cap_note_below_the_limit(): void
+    public function test_entries_are_grouped_under_local_date_headings(): void
+    {
+        $this->travelTo('2026-02-02 12:00:00');
+        $user = User::factory()->create(['timezone' => 'America/Denver']);
+        // 10pm on Jan 31 and 1am on Feb 1 in Denver, both Feb 1 in UTC.
+        WatchStatus::factory()->create(['user_id' => $user->id, 'watched_at' => '2026-02-01 05:00:00']);
+        WatchStatus::factory()->create(['user_id' => $user->id, 'watched_at' => '2026-02-01 08:00:00']);
+
+        $this->actingAs($user)->get('/history')
+            ->assertSeeInOrder(['Sunday, February 1, 2026', 'Saturday, January 31, 2026']);
+    }
+
+    public function test_removing_the_only_entry_on_the_last_page_leads_to_the_previous_page(): void
     {
         $user = User::factory()->create();
-        $episode = $this->trackedEpisode($user);
-        WatchStatus::factory()->watched()->create(['user_id' => $user->id, 'episode_id' => $episode->id]);
+        $userMovie = UserMovie::factory()->watched()->create(['user_id' => $user->id]);
+        MovieWatch::factory()->count(49)->create(['user_movie_id' => $userMovie->id]);
+        $oldest = MovieWatch::factory()->create(['user_movie_id' => $userMovie->id, 'watched_at' => now()->subYear()]);
 
-        $this->actingAs($user)->get('/history')->assertDontSee('Showing your latest');
+        $this->actingAs($user)
+            ->from('/history?page=2')
+            ->delete("/movie-watches/{$oldest->id}")
+            ->assertRedirect('/history?page=2');
+
+        $this->get('/history?page=2')->assertRedirect('/history?page=1');
+        // The confirmation outlives the extra redirect.
+        $this->get('/history?page=1')->assertOk()->assertSee('Viewing removed from your history.');
+    }
+
+    public function test_an_empty_history_does_not_redirect_forever(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get('/history?page=9')->assertRedirect('/history?page=1');
+        $this->get('/history?page=1')->assertOk()->assertSee('Nothing marked watched yet.');
+    }
+
+    public function test_a_rejected_date_is_shown_on_its_own_entry(): void
+    {
+        $this->travelTo('2026-02-01 12:00:00');
+        $user = User::factory()->create();
+        $wrong = $this->trackedEpisode($user);
+        $other = $this->trackedEpisode($user);
+        foreach ([$wrong, $other] as $episode) {
+            WatchStatus::factory()->watched()->create(['user_id' => $user->id, 'episode_id' => $episode->id]);
+        }
+
+        $content = $this->actingAs($user)
+            ->from('/history')
+            ->followingRedirects()
+            ->patch("/episodes/{$wrong->id}/watched-date", ['watched_date' => '2026-03-01'])
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(1, substr_count($content, 'be in the future.'));
+        $this->assertStringContainsString("id=\"episode-{$wrong->id}-date-error\"", $content);
+        $this->assertStringNotContainsString("id=\"episode-{$other->id}-date-error\"", $content);
+        $this->assertSame(1, substr_count($content, 'value="2026-03-01"'));
     }
 }

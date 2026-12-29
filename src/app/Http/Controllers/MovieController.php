@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RemovesTracked;
 use App\Http\Controllers\Concerns\SavesRatings;
 use App\Http\Controllers\Concerns\TogglesWatched;
+use App\Http\Controllers\Concerns\ValidatesWatchedDate;
 use App\Models\MovieWatch;
 use App\Models\UserMovie;
 use App\Services\Catalog\CatalogSearchService;
@@ -18,7 +19,7 @@ use Illuminate\View\View;
 
 class MovieController extends Controller
 {
-    use RemovesTracked, SavesRatings, TogglesWatched;
+    use RemovesTracked, SavesRatings, TogglesWatched, ValidatesWatchedDate;
 
     public function __construct(private readonly CatalogSearchService $catalog) {}
 
@@ -77,6 +78,20 @@ class MovieController extends Controller
         $userMovie->requeue();
 
         return back()->with('status', "\"{$userMovie->movie->title}\" is back on your watchlist.");
+    }
+
+    /** Corrects the day one viewing happened, from its history entry. */
+    public function updateWatch(Request $request, MovieWatch $movieWatch): RedirectResponse
+    {
+        // The policy's one rule is ownership, which is the rule for editing too.
+        Gate::authorize('delete', $movieWatch);
+
+        $date = $this->validatedWatchedDate($request, $movieWatch);
+
+        $userMovie = $movieWatch->userMovie;
+        $userMovie->changeWatchedDate($movieWatch, $date);
+
+        return back()->with('status', "Watched date saved for \"{$userMovie->movie->title}\".");
     }
 
     /** Drops one viewing from the watch history. */

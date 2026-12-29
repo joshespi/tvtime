@@ -5,8 +5,10 @@ namespace Tests\Unit\Listeners;
 use App\Models\Episode;
 use App\Models\Movie;
 use App\Models\User;
+use App\Notifications\DailyAlertEmail;
 use App\Notifications\MovieReleased;
 use App\Notifications\NewEpisodeAired;
+use App\Notifications\TitleAlertPush;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSent as NotificationSentEvent;
@@ -77,5 +79,21 @@ class RecordNotificationSentTest extends TestCase
         event(new NotificationSentEvent($user, new NewEpisodeAired($episode), 'mail'));
 
         $this->assertDatabaseCount('notifications_sent', 1);
+    }
+
+    public function test_records_every_item_and_adds_only_the_missing_ones_the_second_time(): void
+    {
+        $user = User::factory()->create();
+        $episodes = Episode::factory()->count(3)->create();
+        $movies = Movie::factory()->count(1)->create();
+
+        event(new NotificationSentEvent($user, new DailyAlertEmail($episodes->take(1)), 'mail'));
+        event(new NotificationSentEvent($user, new DailyAlertEmail($episodes, $movies), 'mail'));
+        $this->assertDatabaseCount('notifications_sent', 4);
+
+        // The push about the same item is a row of its own.
+        event(new NotificationSentEvent($user, new TitleAlertPush(movies: $movies), WebPushChannel::class));
+        $this->assertDatabaseCount('notifications_sent', 5);
+        $this->assertDatabaseHas('notifications_sent', ['subject_type' => Movie::class, 'subject_id' => $movies[0]->id, 'channel' => 'push']);
     }
 }
